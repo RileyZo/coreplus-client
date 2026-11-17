@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.schedule.CourseBlock
-import com.github.riley.coreplus.ui.common.displayCredit
+
 
 /**
  * 课程详情对话框（技术设计文档 §6.2「点击课程块可查看 / 编辑 / 删除」）。
@@ -70,12 +70,14 @@ fun CourseDetailDialog(
                 }
 
                 DetailRow(R.string.course_detail_teacher, course.teacher)
+                // 只在确实有分组时插入：否则每节普通课都会多出一行「分组：未提供」
+                if (course.group.isNotBlank()) {
+                    DetailRow(R.string.course_detail_group, course.group)
+                }
                 DetailRow(R.string.course_detail_location, course.location)
                 DetailRow(R.string.course_detail_weekday, course.weekday.label)
                 DetailRow(R.string.course_detail_section, block.sectionLabels.joinToString(" "))
                 DetailRow(R.string.course_detail_time, block.timeRangeText)
-                DetailRow(R.string.course_detail_credit, course.credit.displayCredit())
-                DetailRow(R.string.course_detail_attribute, course.attribute)
                 DetailRow(R.string.course_detail_week, stringResource(R.string.schedule_week_label, course.week))
 
                 Spacer(Modifier.height(16.dp))

@@ -25,3 +25,22 @@ annotation class DefaultDispatcher
 @Retention(AnnotationRetention.BINARY)
 @Qualifier
 annotation class ApplicationJson
+
+/**
+ * 注入 CorePlus 后端专用 [io.ktor.client.HttpClient]。
+ *
+ * 与 [SchoolHttpClient] 分开，两者配置不同（超时、Cookie 管理、日志过滤规则）。
+ */
+@Retention(AnnotationRetention.BINARY)
+@Qualifier
+annotation class CorePlusHttpClient
+
+/**
+ * 注入学校教务系统专用 [io.ktor.client.HttpClient]。
+ *
+ * 启用 OkHttp CookieJar 自动管理 Cookie，独立的超时配置，
+ * 日志过滤器排除登录路径（密码脱敏）。
+ */
+@Retention(AnnotationRetention.BINARY)
+@Qualifier
+annotation class SchoolHttpClient

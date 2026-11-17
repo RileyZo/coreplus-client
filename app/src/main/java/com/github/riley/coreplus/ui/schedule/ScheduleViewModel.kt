@@ -7,12 +7,12 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.di.DefaultDispatcher
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
+import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
-import com.github.riley.coreplus.domain.model.WeeklySchedule
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
@@ -60,7 +60,7 @@ import javax.inject.Inject
  * ## 派生而非存储
  *
  * [ScheduleUiState.grid]（含连课合并与实时时间）、[ScheduleUiState.currentWeek]、
- * 回退显示的周次，全部在 [buildState] 里**每次重新计算**，不做缓存。
+ * [ScheduleUiState.weekUpperBound]，全部在 [buildState] 里**每次重新计算**，不做缓存。
  * 这是技术设计文档 §4「不缓存计算结果，根据当前作息表实时计算」的直接体现：
  * 用户切换夏/冬作息表后，`combine` 重新发射，时间自动重算。
  *
@@ -84,10 +84,19 @@ class ScheduleViewModel @Inject constructor(
         /** null 表示「跟随今天」，即自动定位到本周（技术设计文档 §6.3）。 */
         val selectedWeek: Int? = null,
         val refreshing: Boolean = false,
+        /** 数据源选择对话框：点「刷新课表」与无缓存首屏都会打开它。 */
+        val dataSourcePickerVisible: Boolean = false,
+        /** 登录表单，只有在用户选定数据源之后才会出现。 */
         val loginVisible: Boolean = false,
         val timeTableEditorVisible: Boolean = false,
         val termStartPickerVisible: Boolean = false,
         val detailBlock: CourseBlock? = null,
+        /**
+         * 当前生效的数据源，登录与拉取课表都用它。
+         *
+         * 默认直连教务系统：中转站尚未实现，且正常情况下用户都会先在对话框里选过一次。
+         */
+        val pendingDataSource: DataSourceType = DataSourceType.SCHOOL_DIRECT,
     )
 
     /** 四个仓库汇总后的快照。 */
@@ -142,17 +151,18 @@ class ScheduleViewModel @Inject constructor(
 
     /** 「是否已提示过设置学期开始日期」，用于避免每次启动都提示。 */
     private val termStartPrompted = settingsRepository.termStartPrompted
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialValue = false)
 
     /** 用户手动设置的学期起始日；null 表示走自动推断。 */
     private val userTermStart = settingsRepository.termStartDate
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
-        // 首屏判定（技术设计文档 §5）：无缓存则直接引导登录，不等用户点按钮
+        // 首屏判定（技术设计文档 §5）：无缓存则直接引导用户选择获取方式，不等用户点按钮。
+        // 这里不直接弹登录框，因为登录表单要先确定数据源（中转站 / 直连教务系统）才能请求验证码。
         viewModelScope.launch {
             if (repositorySnapshot.first().schedule == null) {
-                interaction.update { it.copy(loginVisible = true) }
+                interaction.update { it.copy(dataSourcePickerVisible = true) }
             }
         }
     }
@@ -175,24 +185,40 @@ class ScheduleViewModel @Inject constructor(
         if (target <= state.weekUpperBound) selectWeek(target)
     }
 
-    /** 回到「跟随今天」，并立即跳到本周。 */
-    fun goToCurrentWeek() {
-        interaction.update { it.copy(selectedWeek = null) }
-    }
-
     // endregion
 
     // region 登录与刷新
 
     /**
-     * 用户点了「刷新」。
+     * 用户点了「刷新」，或无缓存引导态点了「获取课表」。
+     *
+     * 只打开数据源选择对话框，不直接弹登录框：获取方式有两种，必须由用户先选定，
+     * 之后的登录表单与课表拉取都沿用所选的数据源。
+     */
+    fun requestRefresh() {
+        interaction.update { it.copy(dataSourcePickerVisible = true) }
+    }
+
+    /** 用户取消选择获取方式。此时不产生任何网络请求。 */
+    fun dismissDataSourcePicker() {
+        interaction.update { it.copy(dataSourcePickerVisible = false) }
+    }
+
+    /**
+     * 用户在数据源对话框里选定获取方式，随后进入登录表单。
      *
      * 技术设计文档 §1 要求「刷新需重新登录」，因此这里**先丢弃旧 token**再弹登录框，
      * 哪怕上一个 token 理论上还在有效期内。这样就不存在「用旧 token 直接拉数据」的路径。
      */
-    fun requestRefresh() {
-        authRepository.logout()
-        interaction.update { it.copy(loginVisible = true) }
+    fun onDataSourceSelected(source: DataSourceType) {
+        authRepository.logout(source)
+        interaction.update {
+            it.copy(
+                pendingDataSource = source,
+                dataSourcePickerVisible = false,
+                loginVisible = true,
+            )
+        }
     }
 
     fun dismissLogin() {
@@ -207,11 +233,12 @@ class ScheduleViewModel @Inject constructor(
 
     private fun fetchSchedule() {
         if (interaction.value.refreshing) return
+        val dataSource = interaction.value.pendingDataSource
         viewModelScope.launch {
             interaction.update { it.copy(refreshing = true) }
             try {
-                when (val result = scheduleRepository.refresh()) {
-                    is RefreshResult.Failure -> onRefreshFailed(result.error)
+                when (val result = scheduleRepository.refresh(dataSource)) {
+                    is RefreshResult.Failure -> onRefreshFailed(result.error, dataSource)
                     is RefreshResult.Success -> onRefreshSucceeded(result)
                 }
             } finally {
@@ -220,30 +247,22 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
-    private suspend fun onRefreshFailed(error: AppError) {
+    private suspend fun onRefreshFailed(error: AppError, dataSource: DataSourceType) {
         _messages.send(UiMessage(error.toUserMessage(context)))
         // token 或学校会话已失效：清掉并重新引导登录
         if (error is AppError.LoginRequired) {
-            authRepository.logout()
+            authRepository.logout(dataSource)
             interaction.update { it.copy(loginVisible = true) }
         }
     }
 
     /**
-     * 拉取成功。
-     *
-     * 合并语义由 `ScheduleRepositoryImpl` 负责，这里只把结果翻译成人话：
-     * 「部分成功」时（技术设计文档 §3）明确告诉用户有几周没拉到、已保留旧数据。
+     * 拉取成功：整学期一次取回，不存在「部分周失败」，因此只报一条更新周数的提示。
      */
     private suspend fun onRefreshSucceeded(result: RefreshResult.Success) {
-        val text = buildString {
-            append(context.getString(R.string.notice_refresh_success, result.fetchedWeeks.size))
-            if (result.missingWeeks.isNotEmpty()) {
-                append('，')
-                append(context.getString(R.string.notice_partial_success, result.missingWeeks.size))
-            }
-        }
-        _messages.send(UiMessage(text))
+        _messages.send(
+            UiMessage(context.getString(R.string.notice_refresh_success, result.schedule.totalWeeks)),
+        )
         maybePromptTermStart()
     }
 
@@ -298,10 +317,6 @@ class ScheduleViewModel @Inject constructor(
 
     // region 作息表 / 布局 / 学期起始日
 
-    fun selectSeason(season: TimeTableSeason) {
-        viewModelScope.launch { timeTableRepository.select(season) }
-    }
-
     fun showTimeTableEditor() {
         interaction.update { it.copy(timeTableEditorVisible = true) }
     }
@@ -346,7 +361,7 @@ class ScheduleViewModel @Inject constructor(
 
     // region 开发期辅助
 
-    /** 载入示例课表，仅 debug 构建有入口。数据与 `docs/API.md` 附录 A 一致。 */
+    /** 载入示例课表，仅 debug 构建有入口。 */
     fun loadSample() {
         viewModelScope.launch {
             val error = scheduleRepository.loadSample()
@@ -354,7 +369,9 @@ class ScheduleViewModel @Inject constructor(
                 _messages.send(UiMessage(error.toUserMessage(context)))
                 return@launch
             }
-            interaction.update { it.copy(loginVisible = false, selectedWeek = null) }
+            interaction.update {
+                it.copy(loginVisible = false, dataSourcePickerVisible = false, selectedWeek = null)
+            }
             _messages.send(UiMessage(context.getString(R.string.notice_sample_loaded)))
             maybePromptTermStart()
         }
@@ -373,24 +390,26 @@ class ScheduleViewModel @Inject constructor(
 
         val today = LocalDate.now()
         val termStart = snapshot.userTermStart ?: TermStartInference.infer(today)
-        val currentWeek = WeekCalculator.currentWeek(termStart, today, totalWeeks)
+        // 不做上界检查的今天周次：可见范围要靠它把考试周纳进来，currentWeek 再用可见范围反推
+        val todayWeek = WeekCalculator.weekIndex(termStart, today)
 
-        val upperBound = if (totalWeeks > 0) totalWeeks else Schedule.FALLBACK_TOTAL_WEEKS
+        // 缓存只覆盖有课的教学周；考试周没有课因此不在其中，上界得按学期起始日往前推一段
+        val upperBound = WeekCalculator.visibleWeekUpperBound(totalWeeks, todayWeek)
+            .takeIf { it > 0 } ?: Schedule.FALLBACK_TOTAL_WEEKS
+        val currentWeek = WeekCalculator.currentWeek(termStart, today, upperBound)
+
         val selectedWeek = (ui.selectedWeek ?: currentWeek ?: 1).coerceIn(1, upperBound)
 
-        // 技术设计文档 §6.3：切到未缓存的周时，显示最近一个已缓存的更早周并提示用户
-        val cachedWeek = schedule?.week(selectedWeek)
-        val fallbackWeek =
-            if (cachedWeek == null) nearestCachedWeekBefore(schedule, selectedWeek) else null
-        val displayed = cachedWeek ?: fallbackWeek
+        // 选中周超出缓存时（考试周、放假期）拿到 null，渲染成空表格：
+        // 这正是诚实的结果——这一周确实没课，不应该退回上一周有课的数据冒充当前周
+        val displayed = schedule?.week(selectedWeek)
 
         return ScheduleUiState(
             initializing = false,
             schedule = schedule,
-            totalWeeks = totalWeeks,
+            weekUpperBound = upperBound,
             selectedWeek = selectedWeek,
             displayedWeek = displayed?.weekNumber,
-            fallbackWeek = fallbackWeek?.weekNumber,
             currentWeek = currentWeek,
             termStartDate = termStart,
             termStartIsInferred = snapshot.userTermStart == null,
@@ -400,20 +419,13 @@ class ScheduleViewModel @Inject constructor(
             showWeekend = snapshot.showWeekend,
             grid = ScheduleGridBuilder.build(displayed, timeTable),
             refreshing = ui.refreshing,
+            dataSourcePickerVisible = ui.dataSourcePickerVisible,
             loginVisible = ui.loginVisible,
             timeTableEditorVisible = ui.timeTableEditorVisible,
             termStartPickerVisible = ui.termStartPickerVisible,
             detailBlock = ui.detailBlock,
+            pendingDataSource = ui.pendingDataSource,
         )
-    }
-
-    /** 从 [week] 往前找最近一个已缓存的周；都没有则返回 null。 */
-    private fun nearestCachedWeekBefore(schedule: Schedule?, week: Int): WeeklySchedule? {
-        if (schedule == null) return null
-        for (candidate in (week - 1) downTo 1) {
-            schedule.week(candidate)?.let { return it }
-        }
-        return null
     }
 
     private companion object {

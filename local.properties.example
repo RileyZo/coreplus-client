@@ -1,0 +1,25 @@
+# 复制为 local.properties 后填写真实值。local.properties 已被 .gitignore 忽略，绝不入库。
+#
+# 这里的每一个键都是「上游教务系统 / 后端的接口目录」，属于本仓库明令禁止公开的信息。
+# 新机器 clone 后必须先补齐这些键，否则 release 构建会在配置阶段直接失败。
+
+# Android SDK 路径（Android Studio 会自动写入）
+sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
+
+# --- Core++ 中转后端 ---------------------------------------------------
+# 必须是 HTTPS：release 的 network_security_config 只给教务系统开明文例外，不给后端开。
+coreplus.api.base_url=https://<后端域名>/
+
+# --- 学校教务系统（直连模式）--------------------------------------------
+# 教务系统只有 HTTP，且必须在校内网络可达。明文例外由构建期生成的
+# app/build/generated/res/nsc/release/xml/network_security_config.xml 提供，
+# 域名取自下面这个 base_url，因此仓库里不会出现任何教务系统域名。
+school.api.base_url=http://<教务系统域名>/<应用前缀>/
+
+# 三个端点路径（相对 school.api.base_url，前导斜杠会被忽略）
+school.api.path.captcha=<验证码端点>
+school.api.path.login=<登录端点>
+school.api.path.schedule=<课表页端点>
+
+# 登录表单里 loginMethod 字段的取值（与登录端点同名，同样属于接口目录）
+school.api.login.method=<登录方法值>

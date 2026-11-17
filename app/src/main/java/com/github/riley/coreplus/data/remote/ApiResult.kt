@@ -19,9 +19,3 @@ sealed interface ApiResult<out T> {
     /** 失败。[error] 已完成从 HTTP 状态码 / 后端错误码到领域错误的映射。 */
     data class Error(val error: AppError) : ApiResult<Nothing>
 }
-
-/** 成功时取数据，失败时返回 null。 */
-fun <T> ApiResult<T>.getOrNull(): T? = (this as? ApiResult.Success)?.data
-
-/** 成功时返回 null，失败时返回错误。 */
-fun <T> ApiResult<T>.errorOrNull(): AppError? = (this as? ApiResult.Error)?.error

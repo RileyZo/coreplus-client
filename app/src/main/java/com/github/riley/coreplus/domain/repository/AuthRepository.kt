@@ -1,11 +1,12 @@
 package com.github.riley.coreplus.domain.repository
 
 import com.github.riley.coreplus.domain.error.AppError
+import com.github.riley.coreplus.domain.model.DataSourceType
 
 /**
  * 认证仓库：验证码获取 + 登录。
  *
- * 完整契约见 `docs/API.md` §4.1、§4.2。学校教务系统是两段式的
+ * 学校教务系统是两段式的
  * （先取验证码图片、再连同账号密码一起提交），后端代为持有学校会话，
  * 并把该会话的句柄以 token 形式下发。
  *
@@ -14,28 +15,34 @@ import com.github.riley.coreplus.domain.error.AppError
  */
 interface AuthRepository {
 
-    /** 获取一张新验证码。每次调用都会让后端向学校请求新图，旧的 `captchaId` 随即失效。 */
-    suspend fun captcha(): CaptchaResult
+    /**
+     * 获取一张新验证码。
+     *
+     * @param source 数据来源。[DataSourceType.BACKEND] 走后端中转，
+     *   [DataSourceType.SCHOOL_DIRECT] 直连学校教务系统。
+     */
+    suspend fun captcha(source: DataSourceType): CaptchaResult
 
     /**
-     * 提交登录。成功后 token 被写入内存 [com.github.riley.coreplus.data.remote.TokenStore]，
+     * 提交登录。成功后会话凭据（token 或 cookie）被写入对应数据源，
      * 之后 [ScheduleRepository.refresh] 才能工作。
      *
+     * @param source 数据来源，必须与 [captcha] 调用时一致
      * @return 失败原因；成功时返回 null
      */
-    suspend fun login(credentials: LoginCredentials): AppError?
+    suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError?
 
-    /** 清空内存中的 token。刷新流程开始时与收到 401 时调用。 */
-    fun logout()
+    /** 清空指定数据源的会话凭据。刷新流程开始时与收到认证失败时调用。 */
+    fun logout(source: DataSourceType)
 
-    /** 内存中是否已有可用 token。 */
-    fun hasToken(): Boolean
+    /** 指定数据源是否已有可用会话凭据。 */
+    fun hasToken(source: DataSourceType): Boolean
 }
 
 /**
  * 登录表单的一次提交内容。
  *
- * 刻意**不实现** [toString]，避免密码被意外打进日志。
+ * 重写 [toString] 把密码与验证码作掩码处理，避免明文被打进日志或崩溃报告。
  */
 class LoginCredentials(
     val studentId: String,
@@ -43,7 +50,8 @@ class LoginCredentials(
     val captchaId: String,
     val captchaCode: String,
 ) {
-    override fun toString(): String = "LoginCredentials(studentId=$studentId, password=***, captchaId=$captchaId, captchaCode=***)"
+    override fun toString(): String =
+        "LoginCredentials(studentId=$studentId, password=***, captchaId=$captchaId, captchaCode=***)"
 }
 
 /** [AuthRepository.captcha] 的结果。 */

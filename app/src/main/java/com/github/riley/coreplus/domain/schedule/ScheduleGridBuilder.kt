@@ -16,7 +16,7 @@ import com.github.riley.coreplus.domain.model.WeeklySchedule
  * 2. **连课视觉合并**（§2.4）：数据层保持「一条记录 = 一个大节」，
  *    仅在此处把同一天相邻、且 [Course.isSameCourseAs] 成立的大节合并为一个跨行块。
  *
- * 大节序号超出作息表范围的课程会被忽略（见 `docs/API.md` §4.3 对 `bigSection` 上限的说明）。
+ * 大节序号超出作息表范围的课程会被忽略。
  */
 object ScheduleGridBuilder {
 

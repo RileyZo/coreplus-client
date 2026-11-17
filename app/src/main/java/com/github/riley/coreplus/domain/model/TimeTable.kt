@@ -29,9 +29,6 @@ data class TimeTable(
     val season: TimeTableSeason,
     val bigSections: List<BigSection>,
 ) {
-    /** 所有小节，按大节顺序展开。 */
-    val sections: List<Section> get() = bigSections.flatMap { it.sections }
-
     /** 按大节序号查找大节，不存在时返回 null。 */
     fun bigSection(index: Int): BigSection? =
         bigSections.firstOrNull { it.index == index }

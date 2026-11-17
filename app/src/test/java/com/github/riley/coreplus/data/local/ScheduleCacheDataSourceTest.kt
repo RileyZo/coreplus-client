@@ -72,18 +72,62 @@ class ScheduleCacheDataSourceTest {
             WeeklySchedule(
                 weekNumber = 1,
                 courses = listOf(
-                    Course("id-1", "高等数学", 5.0, "必修", "主楼301", "赵六", 1, Weekday.MONDAY, 1),
-                    Course("id-2", "线性代数", 3.0, "必修", "主楼205", "周八", 1, Weekday.WEDNESDAY, 2),
+                    Course(
+                        id = "id-1",
+                        name = "高等数学",
+                        location = "主楼301",
+                        teacher = "赵六",
+                        week = 1,
+                        weekday = Weekday.MONDAY,
+                        bigSection = 1,
+                    ),
+                    Course(
+                        id = "id-2",
+                        name = "线性代数",
+                        location = "主楼205",
+                        teacher = "周八",
+                        group = "分组02",
+                        week = 1,
+                        weekday = Weekday.WEDNESDAY,
+                        bigSection = 2,
+                    ),
                 ),
             ),
             WeeklySchedule(
                 weekNumber = 2,
                 courses = listOf(
-                    Course("id-3", "大学英语", 4.0, "必修", "外语楼110", "吴九", 2, Weekday.TUESDAY, 1),
+                    Course(
+                        id = "id-3",
+                        name = "大学英语",
+                        location = "外语楼110",
+                        teacher = "吴九",
+                        week = 2,
+                        weekday = Weekday.TUESDAY,
+                        bigSection = 1,
+                    ),
                 ),
             ),
         ),
     )
+
+    @Test
+    fun `read should decode a cache written before the group field existed`() = runTest {
+        // Course 新增 group 后，老用户本机缓存里没有这个键。
+        // 兼容靠的是「group 有默认值」而不是 ignoreUnknownKeys（后者只管未知键），
+        // 所以用字面旧格式 JSON 钉死这一点，避免将来挪动默认值时无声破坏升级。
+        val legacy = json.encodeToString(Schedule.serializer(), sampleSchedule())
+            .replace("\"group\":\"\",", "")
+            .replace("\"group\":\"分组02\",", "")
+        assertFalse("构造的旧缓存不应再含 group 键", legacy.contains("group"))
+
+        File(filesDir, "schedule_cache.json").writeText(legacy, Charsets.UTF_8)
+
+        val readBack = dataSource.read()
+
+        assertNotNull("缺 group 键的旧缓存应能正常读出", readBack)
+        assertEquals("", readBack!!.weeks[0].courses[0].group)
+        assertEquals("主楼301", readBack.weeks[0].courses[0].location)
+    }
 
     @Test
     fun `write then read should return equal schedule`() = runTest {
@@ -174,9 +218,7 @@ class ScheduleCacheDataSourceTest {
                         Course(
                             id = "complex-id-123",
                             name = "计算机组成原理与体系结构",
-                            credit = 4.5,
-                            attribute = "限选",
-                            location = "致远楼605实验室",
+                            location = "启明楼605实验室",
                             teacher = "张三丰教授",
                             week = 1,
                             weekday = Weekday.FRIDAY,
@@ -194,8 +236,6 @@ class ScheduleCacheDataSourceTest {
         val course = readBack!!.weeks[0].courses[0]
         assertEquals("complex-id-123", course.id)
         assertEquals("计算机组成原理与体系结构", course.name)
-        assertEquals(4.5, course.credit, 0.001)
-        assertEquals("限选", course.attribute)
         assertEquals(Weekday.FRIDAY, course.weekday)
         assertEquals(3, course.bigSection)
     }

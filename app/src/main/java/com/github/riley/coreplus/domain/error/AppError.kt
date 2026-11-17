@@ -4,7 +4,7 @@ package com.github.riley.coreplus.domain.error
  * 应用内统一的错误类型。
  *
  * 领域层与 UI 层只认这个类型，不认 Ktor 异常、`IOException` 或后端错误码字符串——
- * 映射工作在 `data/remote` 的异常翻译层完成，映射规则见 `docs/API.md` §3.2 的错误码表。
+ * 映射工作在 `data/remote` 的异常翻译层完成。
  *
  * 本接口**不依赖 Android**（不含 `@StringRes`），因此可以被纯 JVM 单元测试直接构造与断言。
  * 面向用户的文案在 UI 层用穷尽 `when` 映射到字符串资源，新增分支时编译器会强制提醒补文案。
@@ -24,7 +24,7 @@ sealed interface AppError {
 
     // endregion
 
-    // region 认证（对应 API.md 的 401 家族）
+    // region 认证（401 家族）
 
     /**
      * 验证码错误或已过期，对应后端的 `CAPTCHA_INVALID` / `CAPTCHA_EXPIRED`。
@@ -92,7 +92,7 @@ val AppError.requiresRelogin: Boolean
 /**
  * 该错误是否意味着「本次验证码已作废，重试前必须换一张图」。
  *
- * 依据 `docs/API.md` §4.2：`captchaId` 一次性，无论登录成功或失败都会被消费掉。
+ * `captchaId` 一次性，无论登录成功或失败都会被消费掉。
  */
 val AppError.requiresNewCaptcha: Boolean
     get() = this is AppError.CaptchaRejected || this is AppError.CredentialsRejected

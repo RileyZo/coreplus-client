@@ -1,16 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  release 构建的网络安全配置：默认不放行 HTTP 明文流量。
+  默认网络安全配置：不放行任何 HTTP 明文流量。
 
-  开发期使用的是 debug 构建，其配置在 app/src/debug/res/xml/network_security_config.xml，
-  同名资源会覆盖此文件，因此开发时不受这里限制。
+  debug 与 release 源集都有同名覆盖文件，实际打包时不会用到本文件；
+  保留它是为了在新增构建类型时仍然落在「禁止明文」这一安全默认上。
 
-  后端上线 HTTPS 之后，此文件无需改动。
-  如果确实需要让 release 构建访问某个 HTTP 开发服务器，取消下面的注释并填入主机名/IP：
-
-  <domain-config cleartextTrafficPermitted="true">
-      <domain includeSubdomains="false">192.168.110.72</domain>
-  </domain-config>
+  - debug：app/src/debug/res/xml/network_security_config.xml（整体放开，方便连局域网后端）
+  - release：由 :app:generateReleaseNetworkSecurityConfig 在构建期从 local.properties 生成，
+          落在 app/build/generated/res/nsc/release/xml/ 下，只放行教务系统域名。
+          教务系统域名禁止出现在入库文本里，因此 src/release/ 下不应该有这个同名文件。
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />

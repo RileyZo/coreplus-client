@@ -2,11 +2,9 @@ package com.github.riley.coreplus.ui.schedule.table
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,7 +40,6 @@ import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import com.github.riley.coreplus.ui.common.display
-import com.github.riley.coreplus.ui.theme.courseColor
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -78,19 +75,9 @@ fun ScheduleTable(
     onBlockClick: (CourseBlock) -> Unit = {},
 ) {
     val days = remember(showWeekend) {
-        Weekday.entries.filter { showWeekend || it.value <= Weekday.FRIDAY.value }
+        Weekday.entries.filter { showWeekend || (it.value <= Weekday.FRIDAY.value) }
     }
     val verticalScrollState = rememberScrollState()
-
-    // 只有「今天确实落在正在显示那一周里」才高亮，否则回退显示上一周时会高亮错列
-    val todayIndex = remember(weekStartDate, today) {
-        when {
-            weekStartDate == null || today == null -> null
-            today.isBefore(weekStartDate) -> null
-            today.isAfter(weekStartDate.plusDays(DAYS_PER_WEEK - 1L)) -> null
-            else -> days.indexOfFirst { it.value == today.dayOfWeek.value }.takeIf { it >= 0 }
-        }
-    }
 
     // 获取所有小节（展开大节）
     val allSections = remember(timeTable) {
@@ -115,17 +102,14 @@ fun ScheduleTable(
         // 表头区域：使用与表体相同的 Row 结构保证列对齐
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             // 行头区域（对应 TimeRuler 的宽度）：放置作息表切换文字
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(RulerWidth)
-                    .clickable(
-                        enabled = true,
-                        onClick = onOpenTimeTable
-                    )
+                    .clickable(onClick = onOpenTimeTable)
             ) {
                 Text(
                     text = seasonLabel,
@@ -173,7 +157,6 @@ fun ScheduleTable(
                 days = days,
                 sections = allSections,
                 breakItems = breakItems,
-                todayIndex = todayIndex,
                 rowHeight = RowHeight,
                 breakHeight = BreakHeight,
                 modifier = Modifier.weight(1f),
@@ -212,8 +195,8 @@ private data class BreakItem(
  */
 private fun fixedBreaks(sections: List<SectionInfo>): List<BreakItem> {
     val breaks = mutableListOf<BreakItem>()
-    
-    // 查找2-2小节的位置
+
+    // 查找 2-2 小节的位置
     sections.forEachIndexed { index, section ->
         if (section.bigSectionIndex == 2 && section.sectionIndex == 2) {
             breaks.add(BreakItem(index, "午休"))
@@ -222,7 +205,7 @@ private fun fixedBreaks(sections: List<SectionInfo>): List<BreakItem> {
             breaks.add(BreakItem(index, "晚休"))
         }
     }
-    
+
     return breaks
 }
 
@@ -297,7 +280,8 @@ private fun TimeRuler(
     breakHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val timeStyle = MaterialTheme.typography.labelSmall
     val labelStyle = MaterialTheme.typography.labelSmall
     val breakStyle = MaterialTheme.typography.labelSmall
@@ -333,13 +317,13 @@ private fun TimeRuler(
                     Text(
                         text = section.label,
                         style = labelStyle,
-                        color = textColor,
+                        color = labelColor,
                         textAlign = TextAlign.Center,
                     )
                     Text(
                         text = "${section.startTime.display()}\n${section.endTime.display()}",
                         style = timeStyle,
-                        color = textColor,
+                        color = timeColor,
                         textAlign = TextAlign.Center,
                         lineHeight = timeStyle.fontSize,
                     )
@@ -356,7 +340,7 @@ private fun TimeRuler(
                     Text(
                         text = breakItem.label,
                         style = breakStyle,
-                        color = textColor,
+                        color = labelColor,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -423,7 +407,6 @@ private fun GridBody(
     days: List<Weekday>,
     sections: List<SectionInfo>,
     breakItems: List<BreakItem>,
-    todayIndex: Int?,
     rowHeight: Dp,
     breakHeight: Dp,
     modifier: Modifier = Modifier,
@@ -703,7 +686,7 @@ private val CellPadding = 1.5.dp
 private val CellCorner = 4.dp
 
 /** 一个大节行的高度。固定值，让时间轴与网格无需互相测量即可对齐。 */
-private val RowHeight = 64.dp
+private val RowHeight = 72.dp
 
 /** 休息项的高度。 */
 private val BreakHeight = 16.dp
@@ -716,5 +699,3 @@ private val RulerWidth = 44.dp
 
 /** 滚动内容的上下留白，避免首尾时间线上的文字被裁切。 */
 private val RulerVerticalPadding = 10.dp
-
-private const val DAYS_PER_WEEK = 7L

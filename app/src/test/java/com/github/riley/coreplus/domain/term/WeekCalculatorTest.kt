@@ -108,4 +108,76 @@ class WeekCalculatorTest {
 
         assertEquals(52, result)
     }
+
+    // region 可见周范围：把考试周纳进来
+
+    @Test
+    fun `weekIndex should not clamp by term length`() {
+        // 第 21 周（教学周 20 之后）照样返回 21，可见范围需要的就是这个未经封顶的原值
+        val today = termStart.plusDays(20 * 7)
+
+        assertEquals(21, WeekCalculator.weekIndex(termStart, today))
+    }
+
+    @Test
+    fun `weekIndex should return null before term start`() {
+        assertNull(WeekCalculator.weekIndex(termStart, termStart.minusDays(1)))
+    }
+
+    @Test
+    fun `visible upper bound should stay at teaching weeks mid-term`() {
+        // 今天第 6 周、课程排到第 16 周 → 上界 16，不能被今天算短
+        val bound = WeekCalculator.visibleWeekUpperBound(teachingWeeks = 16, todayWeekIndex = 6)
+
+        assertEquals(16, bound)
+    }
+
+    @Test
+    fun `visible upper bound should reach into the exam weeks`() {
+        // 课程只到第 16 周，今天已第 19 周（考试周）→ 上界 19，考试周因此可选中、可停留
+        assertEquals(
+            19,
+            WeekCalculator.visibleWeekUpperBound(teachingWeeks = 16, todayWeekIndex = 19),
+        )
+        // 恰好落在尾巴边界 16 + 4
+        assertEquals(
+            20,
+            WeekCalculator.visibleWeekUpperBound(teachingWeeks = 16, todayWeekIndex = 20),
+        )
+    }
+
+    @Test
+    fun `visible upper bound should stop before the vacation floods in`() {
+        // 今天第 30 周（已在暑假），尾数只给 4 周 → 上界停在 20，不把整个假期涌进选择器
+        val bound = WeekCalculator.visibleWeekUpperBound(teachingWeeks = 16, todayWeekIndex = 30)
+
+        assertEquals(16 + WeekCalculator.EXAM_TAIL_WEEKS, bound)
+    }
+
+    @Test
+    fun `visible upper bound should return 0 when there is no cache yet`() {
+        assertEquals(0, WeekCalculator.visibleWeekUpperBound(teachingWeeks = 0, todayWeekIndex = 12))
+    }
+
+    @Test
+    fun `visible upper bound should ignore an unknown today week`() {
+        // 还没开学（todayWeekIndex 为 null）时上界就是教学周数
+        assertEquals(
+            16,
+            WeekCalculator.visibleWeekUpperBound(teachingWeeks = 16, todayWeekIndex = null),
+        )
+    }
+
+    @Test
+    fun `current week should stay valid through exam weeks when given the visible bound`() {
+        // 今天第 18 周、教学周只到 16：拿缓存周数封顶会算出 null，
+        // 于是自动定位退回到第 1 周、并把上一周有课的数据冒充当前周；
+        // 改用可见范围封顶才能正常报出「今天是第 18 周」
+        val today = termStart.plusDays(17 * 7)
+
+        assertNull("旧行为：教学周数当上界时考试周被判成学期外", WeekCalculator.currentWeek(termStart, today, totalWeeks = 16))
+        assertEquals(18, WeekCalculator.currentWeek(termStart, today, totalWeeks = 18))
+    }
+
+    // endregion
 }

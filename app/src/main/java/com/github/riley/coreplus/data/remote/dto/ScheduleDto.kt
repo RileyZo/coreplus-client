@@ -7,19 +7,19 @@ import com.github.riley.coreplus.domain.model.WeeklySchedule
 import kotlinx.serialization.Serializable
 
 /**
- * `GET /api/schedule` 的响应，见 `docs/API.md` §4.3。
+ * `GET /api/schedule` 的响应。
  *
  * 两个刻意的设计，后端对接时务必注意：
  *
  * 1. **课程条目内没有 `week` 字段**——所属周由外层 [WeekDto.weekNumber] 决定，
  *    映射时由 [toSchedule] 自动填入 [Course.week]，避免同一信息重复两次。
- * 2. **[weeks] 是 `1..totalWeeks` 的子集**——拉取失败的周直接省略，
- *    不要用「`courses` 为空」占位。这是「部分成功」语义的基础：
- *    客户端会保留省略周的本地缓存。详见 [toSchedule] 与 API.md §4.3 规则 3。
+ * 2. **[weeks] 必须覆盖 `1..totalWeeks` 的每一周**——没课的周下发空 `courses`，而不是省略。客户端把
+ *    整份响应直接覆盖缓存，不存在按周合并：某一周缺失就等于那一周从缓存里消失。
+ *    同理，一次都没拉到时不能造出一个假成功——请返回错误，客户端会保留旧缓存。
  */
 @Serializable
 data class ScheduleResponseDto(
-    /** 学期总周数，作为周次选择器上界并用于判断部分成功。 */
+    /** 学期总周数，作为周次选择器上界。 */
     val totalWeeks: Int = 0,
     /** 成功拉取到的周，可以是空数组。 */
     val weeks: List<WeekDto> = emptyList(),
@@ -37,7 +37,7 @@ data class WeekDto(
  * 一条课程记录，对应「一个大节」。
  *
  * 四小节连课由后端**拆成两条** `bigSection` 相邻的记录下发，且 [name]、[location]、[teacher]
- * 三者完全一致，客户端才能在 UI 层合并成一个跨行块（API.md §4.3 规则 1）。
+ * 三者完全一致，客户端才能在 UI 层合并成一个跨行块。
  *
  * 所有非关键字段都给了默认值：后端某个字段缺失时不至于让整份课表解析失败。
  */
@@ -46,8 +46,6 @@ data class CourseDto(
     /** 学期内唯一稳定标识。缺失时客户端会合成，但强烈建议下发。 */
     val id: String? = null,
     val name: String = "",
-    val credit: Double = 0.0,
-    val attribute: String = "",
     val location: String = "",
     val teacher: String = "",
     /** ISO-8601 星期：1=星期一 … 7=星期日。 */
@@ -84,7 +82,7 @@ private fun WeekDto.toWeeklySchedule(): WeeklySchedule = WeeklySchedule(
     weekNumber = weekNumber,
     courses = courses.asSequence()
         .mapNotNull { it.toCourse(weekNumber) }
-        // 同一格子出现多条时只保留第一条（API.md §4.3 规则 2）
+        // 同一格子出现多条时只保留第一条
         .distinctBy { it.weekday to it.bigSection }
         .toList(),
 )
@@ -104,8 +102,6 @@ private fun CourseDto.toCourse(week: Int): Course? {
     return Course(
         id = id?.takeIf { it.isNotBlank() } ?: Course.syntheticId(week, day, bigSection, name),
         name = name,
-        credit = credit,
-        attribute = attribute,
         location = location,
         teacher = teacher,
         week = week,

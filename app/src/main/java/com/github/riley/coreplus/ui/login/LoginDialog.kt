@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.riley.coreplus.R
+import com.github.riley.coreplus.domain.model.DataSourceType
 
 /**
  * 登录窗口（技术设计文档 §6：刷新需重新登录）。
@@ -66,17 +67,20 @@ import com.github.riley.coreplus.R
  * 关闭对话框不会销毁它。若直接复用旧状态，很可能拿到一张已过期的验证码
  * （`captchaId` TTL 只有 300 秒）。因此用 [DisposableEffect] 在打开时强制 [LoginViewModel.refreshCaptcha]，
  * 关闭时 [LoginViewModel.clear] 抹掉所有凭据。
+ *
+ * @param dataSource 数据源类型，决定从哪个后端获取验证码和提交登录
  */
 @Composable
 fun LoginDialog(
     onDismissRequest: () -> Unit,
     onLoginSucceeded: () -> Unit,
+    dataSource: DataSourceType,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    DisposableEffect(viewModel) {
-        viewModel.refreshCaptcha()
+    DisposableEffect(viewModel, dataSource) {
+        viewModel.refreshCaptcha(dataSource)
         onDispose { viewModel.clear() }
     }
 
@@ -172,7 +176,7 @@ fun LoginDialog(
                         modifier = Modifier
                             .width(112.dp)
                             .heightIn(min = 56.dp),
-                        onRefresh = viewModel::refreshCaptcha,
+                        onRefresh = { viewModel.refreshCaptcha(dataSource) },
                     )
                 }
 

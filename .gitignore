@@ -7,9 +7,25 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/markdown.xml
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+
+# --- 构建产物 -----------------------------------------------------------
+# APK/AAB 会把 local.properties 里的教务系统地址与接口路径一起编进 dex，
+# 而且 dex 字符串是全局可搜的：源码清干净了也没用，二进制会替你把一切公开。
+*.apk
+*.aab
+app/release/
+/output-metadata.json
+
+# --- 上游教务系统逆向资料（仓库内只允许出现占位符，真实资料只留本机）-----
+/课表获取流程/
+
+# 教务系统域名由构建期生成到 build/generated/res/nsc/release/ 下，不来自源码树。
+# 下面这条是纵深防御：万一有人手动在 src/release/ 里重建同名文件写回域名，也不会被提交。
+app/src/release/res/xml/network_security_config.xml

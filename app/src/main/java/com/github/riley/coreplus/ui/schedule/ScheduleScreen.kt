@@ -38,6 +38,7 @@ import com.github.riley.coreplus.BuildConfig
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.ui.login.DataSourceSelectionDialog
 import com.github.riley.coreplus.ui.login.LoginDialog
 import com.github.riley.coreplus.ui.schedule.table.ScheduleTable
 import com.github.riley.coreplus.ui.timetable.TimeTableDialog
@@ -102,11 +103,9 @@ fun ScheduleScreen(
                 state = state,
                 showSampleEntry = BuildConfig.DEBUG,
                 onRefresh = viewModel::requestRefresh,
-                onOpenTimeTable = viewModel::showTimeTableEditor,
                 onSelectLayout = viewModel::setLayout,
                 onToggleShowWeekend = viewModel::toggleShowWeekend,
                 onSelectWeek = viewModel::selectWeek,
-                onGoToCurrentWeek = viewModel::goToCurrentWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
             )
@@ -120,7 +119,7 @@ fun ScheduleScreen(
         ) {
             when {
                 state.initializing -> CenteredProgress()
-                !state.hasCache -> NoCacheState(onLogin = viewModel::requestRefresh)
+                !state.hasCache -> NoCacheState(onFetchSchedule = viewModel::requestRefresh)
                 state.layout == ScheduleLayout.LIST -> ListPlaceholder()
                 else -> TableContent(
                     state = state,
@@ -144,8 +143,16 @@ fun ScheduleScreen(
 
     // region 对话框
 
+    if (state.dataSourcePickerVisible) {
+        DataSourceSelectionDialog(
+            onDismissRequest = viewModel::dismissDataSourcePicker,
+            onSourceSelected = viewModel::onDataSourceSelected,
+        )
+    }
+
     if (state.loginVisible) {
         LoginDialog(
+            dataSource = state.pendingDataSource,
             onDismissRequest = viewModel::dismissLogin,
             onLoginSucceeded = viewModel::onLoginSucceeded,
         )
@@ -244,8 +251,9 @@ private fun TableContent(
             onBlockClick = onBlockClick,
         )
 
+        // 缓存只覆盖教学周且每周都有记录，所以空白网格只有两种可能：
+        // 这一周真的没课，或已走到缓存之外的考试周 —— 两者都是「没课」，不需要区别对待
         if (grid.isEmpty) {
-            val notCached = state.schedule?.week(state.selectedWeek) == null
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -255,11 +263,7 @@ private fun TableContent(
                 tonalElevation = 2.dp,
             ) {
                 Text(
-                    text = if (notCached) {
-                        stringResource(R.string.notice_week_not_cached, state.selectedWeek)
-                    } else {
-                        stringResource(R.string.empty_week_title)
-                    },
+                    text = stringResource(R.string.empty_week_title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -270,9 +274,13 @@ private fun TableContent(
     }
 }
 
-/** 无缓存时的引导态（技术设计文档 §3：缓存存在性决定首屏）。 */
+/**
+ * 无缓存时的引导态（技术设计文档 §3：缓存存在性决定首屏）。
+ *
+ * 按钮不直接开登录表单，而是先让用户选择获取方式（中转站 / 直连教务系统）。
+ */
 @Composable
-private fun NoCacheState(onLogin: () -> Unit) {
+private fun NoCacheState(onFetchSchedule: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -293,8 +301,8 @@ private fun NoCacheState(onLogin: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onLogin) {
-            Text(stringResource(R.string.empty_login))
+        Button(onClick = onFetchSchedule) {
+            Text(stringResource(R.string.empty_fetch_schedule))
         }
     }
 }

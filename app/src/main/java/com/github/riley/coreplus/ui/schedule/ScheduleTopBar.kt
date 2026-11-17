@@ -2,18 +2,15 @@ package com.github.riley.coreplus.ui.schedule
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -62,11 +58,9 @@ fun ScheduleTopBar(
     state: ScheduleUiState,
     showSampleEntry: Boolean,
     onRefresh: () -> Unit,
-    onOpenTimeTable: () -> Unit,
     onSelectLayout: (ScheduleLayout) -> Unit,
     onToggleShowWeekend: () -> Unit,
     onSelectWeek: (Int) -> Unit,
-    onGoToCurrentWeek: () -> Unit,
     onOpenTermStartPicker: () -> Unit,
     onLoadSample: () -> Unit,
     modifier: Modifier = Modifier,
@@ -143,14 +137,6 @@ fun ScheduleTopBar(
 
                     HorizontalDivider()
 
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.schedule_term_start_date)) },
-                        onClick = {
-                            menuExpanded = false
-                            onOpenTermStartPicker()
-                        },
-                    )
-
                     // 开发期后门：后端未就绪时用它验证表格渲染。release 构建不出现
                     if (showSampleEntry) {
                         HorizontalDivider()
@@ -166,23 +152,9 @@ fun ScheduleTopBar(
             },
         )
 
-        // 未缓存周的回退提示（§6.3「切换到未缓存的周时，显示上周课程并提示用户」）
-        state.fallbackWeek?.let { fallback ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-            ) {
-                Text(
-                    text = stringResource(R.string.notice_week_fallback, state.selectedWeek, fallback),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-        }
     }
 
-    // 周次选择对话框（独立于 Column 避免受 Scaffold 布局约束）
+    // 周次选择对话框
     if (weekDialogVisible) {
         WeekSelectionDialog(
             state = state,
@@ -190,10 +162,6 @@ fun ScheduleTopBar(
             onSelectWeek = { week ->
                 weekDialogVisible = false
                 onSelectWeek(week)
-            },
-            onGoToCurrentWeek = {
-                weekDialogVisible = false
-                onGoToCurrentWeek()
             },
             onOpenTermStartPicker = {
                 weekDialogVisible = false
@@ -218,7 +186,6 @@ private fun WeekSelectionDialog(
     state: ScheduleUiState,
     onDismiss: () -> Unit,
     onSelectWeek: (Int) -> Unit,
-    onGoToCurrentWeek: () -> Unit,
     onOpenTermStartPicker: () -> Unit,
 ) {
     val currentWeek = state.currentWeek
@@ -252,16 +219,6 @@ private fun WeekSelectionDialog(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        onClick = onGoToCurrentWeek,
-                        enabled = state.canGoToCurrentWeek,
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.schedule_go_to_current_week),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),

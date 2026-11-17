@@ -17,6 +17,7 @@ hiltLifecycleViewModelCompose = "1.4.0"
 datastore = "1.2.1"
 robolectric = "4.17"
 androidxTestCore = "1.7.0"
+jsoup = "1.18.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -63,6 +64,9 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 # Robolectric：本地 JVM 单元测试中模拟 Android Context / IO
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
+
+# Jsoup：HTML 解析，用于解析学校教务系统返回的课表 HTML
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

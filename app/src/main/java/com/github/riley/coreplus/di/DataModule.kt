@@ -33,7 +33,7 @@ object DataModule {
      * 应用统一使用的 [Json] 实例，同时服务于「网络响应解析」与「本地缓存读写」。
      *
      * 各配置项的理由：
-     * - `ignoreUnknownKeys`：后端可以自由增加响应字段而不破坏老客户端（API.md §1）
+     * - `ignoreUnknownKeys`：后端可以自由增加响应字段而不破坏老客户端
      * - `coerceInputValues`：非空字段收到 `null` 时回退到默认值，而不是整份数据解析失败
      * - `isLenient`：学校教务系统的数据经后端转发，可能出现带引号的数字等宽松写法
      * - `explicitNulls = false`：请求体不写值为 null 的字段，减少后端校验负担

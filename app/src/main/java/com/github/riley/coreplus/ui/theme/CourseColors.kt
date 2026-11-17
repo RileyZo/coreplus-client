@@ -58,11 +58,3 @@ fun courseColor(courseName: String): CourseColor {
     val index = Math.floorMod(courseName.hashCode(), palette.size)
     return palette[index]
 }
-
-/** 今天所在列的高亮底色。 */
-@Composable
-fun todayHighlightColor(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-
-/** 表格分隔线颜色。 */
-@Composable
-fun gridLineColor(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)

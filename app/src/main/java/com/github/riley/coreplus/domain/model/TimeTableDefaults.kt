@@ -16,11 +16,11 @@ object TimeTableDefaults {
     val summer: TimeTable = TimeTable(
         season = TimeTableSeason.SUMMER,
         bigSections = listOf(
-            bigSection(1, "08:00" to "08:45", "08:55" to "09:40"),
-            bigSection(2, "10:00" to "10:45", "10:55" to "11:40"),
-            bigSection(3, "14:00" to "14:45", "14:55" to "15:40"),
-            bigSection(4, "16:00" to "16:45", "16:55" to "17:40"),
-            bigSection(5, "19:00" to "19:45", "19:55" to "20:40"),
+            bigSection(1, "08:10" to "08:55", "09:05" to "09:50"),
+            bigSection(2, "10:10" to "10:55", "11:05" to "11:50"),
+            bigSection(3, "14:30" to "15:15", "15:25" to "16:10"),
+            bigSection(4, "16:25" to "17:10", "17:20" to "18:05"),
+            bigSection(5, "20:05" to "20:50", "21:00" to "21:45"),
         ),
     )
 
@@ -28,11 +28,11 @@ object TimeTableDefaults {
     val winter: TimeTable = TimeTable(
         season = TimeTableSeason.WINTER,
         bigSections = listOf(
-            bigSection(1, "08:00" to "08:45", "08:55" to "09:40"),
-            bigSection(2, "10:00" to "10:45", "10:55" to "11:40"),
-            bigSection(3, "13:30" to "14:15", "14:25" to "15:10"),
-            bigSection(4, "15:30" to "16:15", "16:25" to "17:10"),
-            bigSection(5, "18:30" to "19:15", "19:25" to "20:10"),
+            bigSection(1, "08:10" to "08:55", "09:05" to "09:50"),
+            bigSection(2, "10:10" to "10:55", "11:05" to "11:50"),
+            bigSection(3, "14:30" to "15:15", "15:25" to "16:10"),
+            bigSection(4, "16:25" to "17:10", "17:20" to "18:05"),
+            bigSection(5, "20:05" to "20:50", "21:00" to "21:45"),
         ),
     )
 

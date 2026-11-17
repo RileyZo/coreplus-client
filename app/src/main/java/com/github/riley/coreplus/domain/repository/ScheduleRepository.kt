@@ -2,6 +2,7 @@ package com.github.riley.coreplus.domain.repository
 
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
+import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Schedule
 import kotlinx.coroutines.flow.Flow
 
@@ -30,11 +31,15 @@ interface ScheduleRepository {
     suspend fun hasCache(): Boolean
 
     /**
-     * 用内存中的 token 向后端拉取整学期课表，并按周合并进缓存。
+     * 拉取整学期课表并**整体覆盖**缓存。
      *
-     * token 不存在时不发起请求，直接返回 [RefreshResult.Failure]。
+     * 一次请求拿回整学期，因此不存在「部分周成功、部分周失败」：要么整份成功，
+     * 要么整份失败且缓存保持原样。会话凭据不存在时不发起请求，直接返回 [RefreshResult.Failure]。
+     *
+     * @param source 数据来源。[DataSourceType.BACKEND] 走后端中转，
+     *   [DataSourceType.SCHOOL_DIRECT] 直连学校教务系统。
      */
-    suspend fun refresh(): RefreshResult
+    suspend fun refresh(source: DataSourceType): RefreshResult
 
     /** 删除一门课程并**立即覆盖缓存**（技术设计文档 §3：本地编辑直接覆盖，刷新后会丢失）。 */
     suspend fun deleteCourse(course: Course): AppError?
@@ -53,16 +58,10 @@ sealed interface RefreshResult {
     /**
      * 拉取成功并已写入缓存。
      *
-     * @property schedule 合并后的完整缓存（不是本次响应的原始内容）
-     * @property fetchedWeeks 本次成功拉取到并覆盖了缓存的周次
-     * @property missingWeeks 本次未拉到的周次，即 `totalWeeks` 减去响应中出现的周，再减去本地已有缓存的周。
-     *   非空时代表「部分成功」，UI 应提示用户这些周仍是旧数据或空白
+     * @property schedule 刷新后的完整缓存。通常情况下就是本次响应；
+     *   仅当本次一门课都没解析到时（见 `Schedule.overwrittenBy` 的空响应守卫）才是旧数据
      */
-    data class Success(
-        val schedule: Schedule,
-        val fetchedWeeks: List<Int>,
-        val missingWeeks: List<Int>,
-    ) : RefreshResult
+    data class Success(val schedule: Schedule) : RefreshResult
 
     /** 拉取失败。此时缓存保持原样，不做任何写入。 */
     data class Failure(val error: AppError) : RefreshResult

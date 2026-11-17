@@ -7,6 +7,7 @@ import com.github.riley.coreplus.data.remote.dto.LoginRequestDto
 import com.github.riley.coreplus.data.remote.dto.LoginResponseDto
 import com.github.riley.coreplus.data.remote.dto.ScheduleResponseDto
 import com.github.riley.coreplus.di.ApplicationJson
+import com.github.riley.coreplus.di.CorePlusHttpClient
 import com.github.riley.coreplus.domain.error.AppError
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -34,7 +35,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 后端 HTTP 接口服务，见 `docs/API.md` §4。
+ * 后端 HTTP 接口服务。
  *
  * 三个约定：
  *
@@ -52,16 +53,46 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 @Singleton
 class CorePlusApi @Inject constructor(
-    private val client: HttpClient,
+    @CorePlusHttpClient private val client: HttpClient,
     @ApplicationJson private val json: Json,
 ) {
 
-    /** `GET /api/auth/captcha`，API.md §4.1。 */
+    /**
+     * 当前 token；null 表示尚未登录或已失效。
+     *
+     * 技术设计文档 §1：**token 有效期约 1 小时，不缓存**。因此这里刻意
+     * **不使用** DataStore、SharedPreferences 或文件——只有一个 `@Volatile` 字段。
+     * 进程被系统回收后 token 自然消失，下次启动必然走重新登录，正是设计要求的行为。
+     *
+     * token 的本质是后端所持「已认证学校会话」的句柄，
+     * 客户端不解析它的内容，只负责原样带上 `Authorization: Bearer`。
+     */
+    @Volatile
+    private var token: String? = null
+
+    /** 是否持有可用 token。 */
+    val hasToken: Boolean get() = !token.isNullOrBlank()
+
+    /** 写入新 token，替换旧值。 */
+    fun updateToken(newToken: String?) {
+        token = newToken?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * 清空 token。
+     *
+     * 调用时机：刷新流程开始时、收到任何 401 时、用户主动登出时。
+     */
+    fun clearToken() {
+        token = null
+    }
+
+    /** `GET /api/auth/captcha`。 */
     suspend fun fetchCaptcha(): ApiResult<CaptchaResponseDto> =
         execute(CaptchaResponseDto.serializer()) { httpClient -> httpClient.get(ApiConfig.captchaUrl) }
 
     /**
-     * `POST /api/auth/login`，API.md §4.2。
+     * `POST /api/auth/login`。
      *
      * 请求体含明文密码，日志层已把本请求整体过滤掉（见 `di/NetworkModule`）。
      */
@@ -73,13 +104,21 @@ class CorePlusApi @Inject constructor(
             }
         }
 
-    /** `GET /api/schedule`，API.md §4.3。需要 `Authorization: Bearer <token>`。 */
-    suspend fun fetchSchedule(token: String): ApiResult<ScheduleResponseDto> =
-        execute(ScheduleResponseDto.serializer()) { httpClient ->
+    /**
+     * `GET /api/schedule`。
+     *
+     * 使用内部持有的 token，无需外部传入。token 不存在时返回 [AppError.LoginRequired]。
+     */
+    suspend fun fetchSchedule(): ApiResult<ScheduleResponseDto> {
+        val currentToken = token ?: return ApiResult.Error(
+            AppError.LoginRequired(AppError.LoginRequired.Reason.NO_TOKEN),
+        )
+        return execute(ScheduleResponseDto.serializer()) { httpClient ->
             httpClient.get(ApiConfig.scheduleUrl) {
-                header(HttpHeaders.Authorization, "Bearer $token")
+                header(HttpHeaders.Authorization, "Bearer $currentToken")
             }
         }
+    }
 
     /**
      * 执行一次请求并把结果归一化为 [ApiResult]。
@@ -127,7 +166,7 @@ class CorePlusApi @Inject constructor(
     /**
      * 把非 2xx 响应翻译成 [AppError]。
      *
-     * 优先按错误信封的 `code` 分派（契约见 API.md §3.2）；
+     * 优先按错误信封的 `code` 分派；
      * `code` 缺失或不在契约内时退化为按 HTTP 状态码分派，
      * 这样即便后端还没实现错误信封，客户端也能给出大致正确的行为。
      */
@@ -191,7 +230,7 @@ class CorePlusApi @Inject constructor(
     private companion object {
         const val TAG = "CorePlusApi"
 
-        // 后端错误码，取值必须与 docs/API.md §3.2 的表完全一致
+        // 后端错误码，取值必须与后端的错误码表完全一致
         const val CODE_INVALID_REQUEST = "INVALID_REQUEST"
         const val CODE_CAPTCHA_INVALID = "CAPTCHA_INVALID"
         const val CODE_CAPTCHA_EXPIRED = "CAPTCHA_EXPIRED"

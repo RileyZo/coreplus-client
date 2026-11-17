@@ -2,7 +2,6 @@ package com.github.riley.coreplus.domain.schedule
 
 import com.github.riley.coreplus.domain.model.BigSection
 import com.github.riley.coreplus.domain.model.Course
-import com.github.riley.coreplus.domain.model.Section
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
@@ -10,10 +9,8 @@ import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.model.WeeklySchedule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalTime
 
 /**
  * [ScheduleGridBuilder.build] 的单元测试。
@@ -34,15 +31,15 @@ class ScheduleGridBuilderTest {
         name: String = "高等数学",
         location: String = "主楼301",
         teacher: String = "赵六",
+        group: String = "",
         week: Int = 1,
         id: String = "c-${weekday.value}-${bigSection}-${name.hashCode()}",
     ) = Course(
         id = id,
         name = name,
-        credit = 3.0,
-        attribute = "必修",
         location = location,
         teacher = teacher,
+        group = group,
         week = week,
         weekday = weekday,
         bigSection = bigSection,
@@ -75,6 +72,41 @@ class ScheduleGridBuilderTest {
         assertEquals("2-2", block.sectionLabels[3])
         // 该块应出现在 grid 中
         assertFalse("grid 不应为空", grid.isEmpty)
+    }
+
+    @Test
+    fun `should NOT merge adjacent sections whose group labels differ`() {
+        // 同一门课的讲评课与分组实验课名字/教师/教室全同，只有分组不同：
+        // 它们是两个独立时段，必须保持为两个块
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.MONDAY, 1, group = "分组01"),
+                course(Weekday.MONDAY, 2, group = "分组02"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals("分组不同不应合并", 2, grid.blocks.size)
+        assertTrue(grid.blocks.all { it.span == 1 })
+    }
+
+    @Test
+    fun `should merge adjacent sections when both carry the same group label`() {
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.WEDNESDAY, 1, group = "分组01"),
+                course(Weekday.WEDNESDAY, 2, group = "分组01"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals(1, grid.blocks.size)
+        assertEquals(2, grid.blocks[0].span)
+        assertEquals("分组01", grid.blocks[0].course.group)
     }
 
     @Test
@@ -125,8 +157,8 @@ class ScheduleGridBuilderTest {
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
-                course(Weekday.THURSDAY, 1, location = "致远楼605"),
-                course(Weekday.THURSDAY, 2, location = "致远楼603", id = "c-2-diff-location"),
+                course(Weekday.THURSDAY, 1, location = "启明楼605"),
+                course(Weekday.THURSDAY, 2, location = "启明楼603", id = "c-2-diff-location"),
             ),
         )
 
@@ -231,7 +263,7 @@ class ScheduleGridBuilderTest {
     fun `should deduplicate when same weekday and bigSection appear multiple times`() {
         // 同一 (weekday, bigSection) 出现两条记录 → 只保留一条
         // 注意：Kotlin 的 associateBy 对重复键保留最后一条。
-        // API.md §4.3 规则 2 声明「同一格子只应有一条记录」，后端不应下发重复记录，
+        // 契约声明「同一格子只应有一条记录」，后端不应下发重复记录，
         // 因此此处仅验证去重行为，不强制要求保留第几条。
         val first = course(Weekday.MONDAY, 1, name = "第一门课", id = "first")
         val duplicate = course(Weekday.MONDAY, 1, name = "重复课", id = "duplicate")

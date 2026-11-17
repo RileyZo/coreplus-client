@@ -4,11 +4,13 @@ import com.github.riley.coreplus.data.local.SampleScheduleProvider
 import com.github.riley.coreplus.data.local.ScheduleCacheDataSource
 import com.github.riley.coreplus.data.remote.ApiResult
 import com.github.riley.coreplus.data.remote.CorePlusApi
-import com.github.riley.coreplus.data.remote.TokenStore
 import com.github.riley.coreplus.data.remote.dto.toSchedule
+import com.github.riley.coreplus.data.school.SchoolApi
+import com.github.riley.coreplus.data.school.ScheduleHtmlParser
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.error.requiresRelogin
 import com.github.riley.coreplus.domain.model.Course
+import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
@@ -21,7 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * [ScheduleRepository] 的实现：缓存优先 + 按周合并。
+ * [ScheduleRepository] 的实现：缓存优先 + 刷新时整体覆盖。
  *
  * **内存镜像**：首次访问时把磁盘缓存读进 [current]，之后常驻。
  * 所有写操作同时更新内存流与磁盘，UI 因此能实时响应本地编辑（如删除课程），
@@ -34,12 +36,14 @@ import javax.inject.Singleton
  *
  * **写失败即视为操作失败**：磁盘写入出错时**不更新**内存镜像，
  * 保证「界面显示的」与「已持久化的」始终一致，不会出现重启后数据凭空消失的错觉。
+ *
+ * **双数据源**：根据 [DataSourceType] 路由到 CorePlus 后端或学校教务系统直连。
  */
 @Singleton
 class ScheduleRepositoryImpl @Inject constructor(
     private val cache: ScheduleCacheDataSource,
-    private val api: CorePlusApi,
-    private val tokenStore: TokenStore,
+    private val corePlusApi: CorePlusApi,
+    private val schoolApi: SchoolApi,
     private val sampleProvider: SampleScheduleProvider,
 ) : ScheduleRepository {
 
@@ -60,45 +64,72 @@ class ScheduleRepositoryImpl @Inject constructor(
 
     override suspend fun hasCache(): Boolean = cached() != null
 
-    override suspend fun refresh(): RefreshResult {
-        // 每次刷新都必须先重新登录（技术设计文档 §1），token 由 AuthRepository 刚刚写入。
-        // 没有 token 时不发起请求，避免后端返回 401 再绕一圈。
-        val token = tokenStore.token
-            ?: return RefreshResult.Failure(
-                AppError.LoginRequired(AppError.LoginRequired.Reason.NO_TOKEN),
-            )
-
-        return when (val result = api.fetchSchedule(token)) {
-            is ApiResult.Error -> {
-                // token 或学校会话已失效：清掉，强制下次走完整登录流程
-                if (result.error.requiresRelogin) tokenStore.clear()
-                RefreshResult.Failure(result.error)
-            }
-
-            is ApiResult.Success -> mergeAndPersist(result.data.toSchedule())
+    override suspend fun refresh(source: DataSourceType): RefreshResult {
+        return when (source) {
+            DataSourceType.BACKEND -> refreshFromBackend()
+            DataSourceType.SCHOOL_DIRECT -> refreshFromSchool()
         }
     }
 
     /**
-     * 把本次拉取结果按周合并进缓存（技术设计文档 §3「部分成功」）。
+     * 从后端拉取课表。
      *
-     * 响应中出现的周覆盖旧数据，未出现的周保留旧数据；
-     * [RefreshResult.Success.missingWeeks] 用于让 UI 提示哪些周至今仍是空白。
+     * 每次刷新都必须先重新登录（技术设计文档 §1），token 由 AuthRepository 刚刚写入。
+     * 没有 token 时不发起请求，避免后端返回 401 再绕一圈。
      */
-    private suspend fun mergeAndPersist(fetched: Schedule): RefreshResult {
+    private suspend fun refreshFromBackend(): RefreshResult {
+        return when (val result = corePlusApi.fetchSchedule()) {
+            is ApiResult.Error -> {
+                // token 或学校会话已失效：清掉，强制下次走完整登录流程
+                if (result.error.requiresRelogin) corePlusApi.clearToken()
+                RefreshResult.Failure(result.error)
+            }
+
+            is ApiResult.Success -> persistFetched(result.data.toSchedule())
+        }
+    }
+
+    /**
+     * 从学校教务系统直接拉取课表。
+     *
+     * 学校返回 HTML 格式的课表，需要解析后转换为 Schedule 领域模型。
+     * 单次请求包含整个学期的所有周次，周次范围由解析器展开为具体周。
+     */
+    private suspend fun refreshFromSchool(): RefreshResult {
+        return when (val result = schoolApi.fetchSchedule()) {
+            is ApiResult.Error -> {
+                // 会话失效时清空，强制下次重新登录
+                if (result.error.requiresRelogin) schoolApi.clearSession()
+                RefreshResult.Failure(result.error)
+            }
+
+            is ApiResult.Success -> {
+                // 解析 HTML 为 Schedule
+                val schedule = try {
+                    ScheduleHtmlParser.parse(result.data)
+                } catch (_: Exception) {
+                    return RefreshResult.Failure(AppError.MalformedResponse)
+                }
+                persistFetched(schedule)
+            }
+        }
+    }
+
+    /**
+     * 用本次拉取结果整体覆盖缓存（技术设计文档 §3「整体覆盖」）。
+     *
+     * 覆盖规则与空响应守卫都在 [Schedule.overwrittenBy] 里；写盘失败时不更新内存镜像。
+     */
+    private suspend fun persistFetched(fetched: Schedule): RefreshResult {
         ensureLoaded()
         return mutex.withLock {
-            val merged = (current.value ?: Schedule.Empty).merge(fetched)
+            val next = current.value?.overwrittenBy(fetched) ?: fetched
 
-            val failure = cache.write(merged)
+            val failure = cache.write(next)
             if (failure != null) return@withLock RefreshResult.Failure(AppError.Storage(failure))
 
-            current.value = merged
-            RefreshResult.Success(
-                schedule = merged,
-                fetchedWeeks = fetched.weeks.map { it.weekNumber }.sorted(),
-                missingWeeks = merged.missingWeekNumbers,
-            )
+            current.value = next
+            RefreshResult.Success(next)
         }
     }
 

@@ -4,10 +4,11 @@ import android.util.Base64
 import android.util.Log
 import com.github.riley.coreplus.data.remote.ApiResult
 import com.github.riley.coreplus.data.remote.CorePlusApi
-import com.github.riley.coreplus.data.remote.TokenStore
 import com.github.riley.coreplus.data.remote.dto.CaptchaResponseDto
 import com.github.riley.coreplus.data.remote.dto.toDto
+import com.github.riley.coreplus.data.school.SchoolApi
 import com.github.riley.coreplus.domain.error.AppError
+import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CaptchaResult
 import com.github.riley.coreplus.domain.repository.LoginCredentials
@@ -17,29 +18,38 @@ import javax.inject.Singleton
 /**
  * [AuthRepository] 的实现。
  *
- * 只负责两件事：把 Base64 验证码图片解成字节、把登录成功后的 token 交给 [TokenStore]。
+ * 根据 [DataSourceType] 路由到不同的后端：
+ * - [DataSourceType.BACKEND]：走 CorePlus 后端中转，token 由后端管理
+ * - [DataSourceType.SCHOOL_DIRECT]：直连学校教务系统，cookie 由学校管理
+ *
  * **凭据不做任何持久化**——学号与密码由调用方（登录对话框的 Compose 状态）持有，
  * 用完即弃，符合技术设计文档 §1「不允许缓存账号密码」。
  */
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
-    private val api: CorePlusApi,
-    private val tokenStore: TokenStore,
+    private val corePlusApi: CorePlusApi,
+    private val schoolApi: SchoolApi,
 ) : AuthRepository {
 
-    override suspend fun captcha(): CaptchaResult =
-        when (val result = api.fetchCaptcha()) {
-            is ApiResult.Error -> CaptchaResult.Failure(result.error)
-            is ApiResult.Success -> decodeImage(result.data)
-        }
+    override suspend fun captcha(source: DataSourceType): CaptchaResult = when (source) {
+        DataSourceType.BACKEND -> fetchBackendCaptcha()
+        DataSourceType.SCHOOL_DIRECT -> fetchSchoolCaptcha()
+    }
 
     /**
-     * 把 Base64 图片解成原始字节，交给 UI 层用 `BitmapFactory` 解码。
+     * 从后端获取验证码。
      *
+     * 把 Base64 图片解成原始字节，交给 UI 层用 `BitmapFactory` 解码。
      * 这里**不做**图片格式判断：学校可能给 PNG 也可能给 JPEG，
      * `BitmapFactory.decodeByteArray` 会自动嗅探，客户端不必关心 `imageMediaType`。
      */
-    private fun decodeImage(dto: CaptchaResponseDto): CaptchaResult {
+    private suspend fun fetchBackendCaptcha(): CaptchaResult =
+        when (val result = corePlusApi.fetchCaptcha()) {
+            is ApiResult.Error -> CaptchaResult.Failure(result.error)
+            is ApiResult.Success -> decodeBackendImage(result.data)
+        }
+
+    private fun decodeBackendImage(dto: CaptchaResponseDto): CaptchaResult {
         val bytes = runCatching { Base64.decode(dto.imageBase64, Base64.DEFAULT) }
             .onFailure { Log.w(TAG, "验证码图片 Base64 解码失败", it) }
             .getOrNull()
@@ -56,20 +66,49 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     /**
+     * 从学校教务系统直接获取验证码。
+     *
+     * 学校返回的是原始 JPEG 图片字节，无需 Base64 解码。
+     * 学校系统没有 captchaId 概念（会话由 cookie 维持），因此 captchaId 传空字符串。
+     */
+    private suspend fun fetchSchoolCaptcha(): CaptchaResult =
+        when (val result = schoolApi.fetchCaptcha()) {
+            is ApiResult.Error -> CaptchaResult.Failure(result.error)
+            is ApiResult.Success -> CaptchaResult.Success(
+                captchaId = "", // 学校系统不使用 captchaId
+                imageBytes = result.data,
+                expiresInSeconds = null,
+            )
+        }
+
+    /**
      * 提交登录。
      *
-     * 开头先 [TokenStore.clear]：技术设计文档要求「刷新需重新登录」，
-     * 即便上一个 token 理论上还没过期也一律丢弃，避免出现「用旧 token 拉数据」的隐蔽路径。
+     * 注意：不在这里清空学校会话 Cookie。验证码请求刚下发了新 Cookie（标识验证码会话），
+     * 登录请求必须携带它。如果在这里清空，登录时服务器看不到验证码会话，
+     * 会直接返回「验证码错误」。
+     *
+     * 后端 token 可以安全清空：后端是 Bearer Token 认证，验证码与登录是同一个请求，
+     * 不存在「两段 Cookie」的问题。
      */
-    override suspend fun login(credentials: LoginCredentials): AppError? {
-        tokenStore.clear()
+    override suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError? {
+        // 后端 token 可以安全清空；学校 Cookie 不能清空（见上方注释）
+        if (source == DataSourceType.BACKEND) {
+            corePlusApi.clearToken()
+        }
 
-        return when (val result = api.login(credentials.toDto())) {
+        return when (source) {
+            DataSourceType.BACKEND -> loginBackend(credentials)
+            DataSourceType.SCHOOL_DIRECT -> loginSchool(credentials)
+        }
+    }
+
+    private suspend fun loginBackend(credentials: LoginCredentials): AppError? {
+        return when (val result = corePlusApi.login(credentials.toDto())) {
             is ApiResult.Error -> result.error
             is ApiResult.Success -> {
-                tokenStore.update(result.data.token)
-                if (!tokenStore.hasToken) {
-                    // 后端返回了 200 但 token 为空：当作后端异常，避免后续 refresh 拿到 null token
+                corePlusApi.updateToken(result.data.token)
+                if (!corePlusApi.hasToken) {
                     Log.w(TAG, "登录响应中的 token 为空")
                     AppError.MalformedResponse
                 } else {
@@ -79,11 +118,29 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun logout() {
-        tokenStore.clear()
+    private suspend fun loginSchool(credentials: LoginCredentials): AppError? {
+        return when (val result = schoolApi.login(
+            studentId = credentials.studentId,
+            password = credentials.password,
+            captchaCode = credentials.captchaCode,
+        )) {
+            is ApiResult.Error -> result.error
+            is ApiResult.Success -> null // 登录成功，cookie 已由 SchoolCookieJar 自动保存
+        }
     }
 
-    override fun hasToken(): Boolean = tokenStore.hasToken
+    override fun logout(source: DataSourceType) {
+        when (source) {
+            DataSourceType.BACKEND -> corePlusApi.clearToken()
+            DataSourceType.SCHOOL_DIRECT -> schoolApi.clearSession()
+        }
+    }
+
+    override fun hasToken(source: DataSourceType): Boolean = when (source) {
+        DataSourceType.BACKEND -> corePlusApi.hasToken
+        // 学校系统的会话就是 CookieJar 里那份未过期的 Cookie，可以直接查
+        DataSourceType.SCHOOL_DIRECT -> schoolApi.hasSession
+    }
 
     private companion object {
         const val TAG = "AuthRepository"

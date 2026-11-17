@@ -54,8 +54,7 @@ class TimeTableRepositoryImpl @Inject constructor(
         start: LocalTime,
         end: LocalTime,
     ): Boolean {
-        // 结束时间必须晚于开始时间，否则大节的起止区间会颠倒，
-        // 进而让课程块的时间显示成「19:00–08:00」这种 nonsense
+        // 结束时间必须晚于开始时间，否则大节的起止区间会颠倒，课程块会出现「19:00–08:00」这种区间
         if (start >= end) return false
 
         ensureLoaded()
@@ -81,7 +80,7 @@ class TimeTableRepositoryImpl @Inject constructor(
 
             if (dataSource.write(updated) != null) return@withLock false
 
-            current.value = current.value + (season to updated)
+            current.value += (season to updated)
             true
         }
     }

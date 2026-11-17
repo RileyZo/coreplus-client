@@ -84,15 +84,4 @@ data class ScheduleGrid(
 ) {
     /** 本周是否没有任何课程。 */
     val isEmpty: Boolean get() = blocks.isEmpty()
-
-    /** 行数，等于作息表中的大节数。 */
-    val rowCount: Int get() = rows.size
-
-    companion object {
-        /** 空表格：有行但没有任何块，用于「该周无课」或「该周未缓存」。 */
-        fun empty(bigSections: List<BigSection>): ScheduleGrid = ScheduleGrid(
-            rows = bigSections.map { GridRow(it, Weekday.entries.associateWith { null }) },
-            blocks = emptyList(),
-        )
-    }
 }

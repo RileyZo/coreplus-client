@@ -1,5 +1,6 @@
 package com.github.riley.coreplus.ui.schedule
 
+import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
@@ -22,25 +23,30 @@ data class ScheduleUiState(
     /** 首次数据尚未到达。此时不渲染任何内容，避免闪一下「还没有课表」的空状态。 */
     val initializing: Boolean = true,
 
-    /** 本地缓存的整学期课表；null 表示无缓存。 */
+    /** 本地缓存的整学期课表，覆盖 `1..totalWeeks` 每一周；null 表示无缓存。 */
     val schedule: Schedule? = null,
 
-    /** 学期总周数，无缓存时为 0。 */
-    val totalWeeks: Int = 0,
+    /**
+     * 周次选择器与「本周」高亮的上界，由 ViewModel 每次派生。
+     *
+     * **不等于缓存里的 `Schedule.totalWeeks`**：后者只覆盖有课的教学周，
+     * 而期末考试不占上课时段，所以考试周在缓存里根本没有记录。
+     * 这里按学期起始日把可见范围补足到考试周（见
+     * [com.github.riley.coreplus.domain.term.WeekCalculator.visibleWeekUpperBound]），
+     * 超出缓存的那几周渲染为空表格，也就是「这一周真的没课」。
+     */
+    val weekUpperBound: Int = Schedule.FALLBACK_TOTAL_WEEKS,
 
     /** 用户当前选中的周次，已裁剪到合法范围。 */
     val selectedWeek: Int = 1,
 
     /**
-     * 实际渲染的是哪一周。
+     * 实际渲染的是哪一周，用于给表头推算那一周的星期一。
      *
-     * 与 [selectedWeek] 不同的情况只有一种：选中周未缓存、回退显示了更早的某周
-     * （技术设计文档 §6.3）。null 表示没有任何可显示的数据。
+     * null 有两种，都该渲染成空表格：尚无缓存（此时页面走引导态），
+     * 以及选中周落在考试周、缓存里没有记录。两种都不应该回退显示上一周有课的数据。
      */
     val displayedWeek: Int? = null,
-
-    /** 非 null 表示正在回退显示该周的课程，UI 需要提示用户。 */
-    val fallbackWeek: Int? = null,
 
     /** 今天是第几周；null 表示无法确定（还没开学、已放假、或未设置学期开始日期）。 */
     val currentWeek: Int? = null,
@@ -69,33 +75,25 @@ data class ScheduleUiState(
     /** 正在向后端拉取课表。 */
     val refreshing: Boolean = false,
 
+    /** 显示数据源选择对话框（「刷新课表」与无缓存首屏都会打开）。 */
+    val dataSourcePickerVisible: Boolean = false,
+
+    /** 显示登录表单，只有在 [dataSourcePickerVisible] 选定获取方式后才会打开。 */
     val loginVisible: Boolean = false,
     val timeTableEditorVisible: Boolean = false,
     val termStartPickerVisible: Boolean = false,
 
     /** 非 null 时显示课程详情对话框。 */
     val detailBlock: CourseBlock? = null,
+
+    /** 用户选择的数据源类型，用于登录和拉取课表。 */
+    val pendingDataSource: DataSourceType = DataSourceType.SCHOOL_DIRECT,
 ) {
 
     /** 是否已有缓存，决定首屏显示引导态还是课表（技术设计文档 §5）。 */
     val hasCache: Boolean get() = schedule != null
 
-    /**
-     * 周次选择器的上界。
-     *
-     * 无缓存时后端还没告诉我们总周数，退回到 [Schedule.FALLBACK_TOTAL_WEEKS]，
-     * 保证「下一周」按钮不会直接失效。
-     */
-    val weekUpperBound: Int get() =
-        if (totalWeeks > 0) totalWeeks else Schedule.FALLBACK_TOTAL_WEEKS
-
     val canGoPrevious: Boolean get() = selectedWeek > 1
 
     val canGoNext: Boolean get() = selectedWeek < weekUpperBound
-
-    /** 「本周」按钮是否可用。 */
-    val canGoToCurrentWeek: Boolean get() = currentWeek != null && currentWeek != selectedWeek
-
-    /** 当前选中周是否已缓存。 */
-    val isSelectedWeekCached: Boolean get() = schedule?.week(selectedWeek) != null
 }

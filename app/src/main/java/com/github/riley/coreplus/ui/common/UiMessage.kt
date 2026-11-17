@@ -15,7 +15,4 @@ data class UiMessage(
     val text: String,
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
-) {
-    /** 是否带动作按钮。 */
-    val hasAction: Boolean get() = actionLabel != null && onAction != null
-}
+)

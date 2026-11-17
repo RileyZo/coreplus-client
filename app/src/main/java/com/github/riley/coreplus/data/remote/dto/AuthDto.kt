@@ -4,7 +4,7 @@ import com.github.riley.coreplus.domain.repository.LoginCredentials
 import kotlinx.serialization.Serializable
 
 /**
- * `GET /api/auth/captcha` 的响应，见 `docs/API.md` §4.1。
+ * `GET /api/auth/captcha` 的响应。
  *
  * 验证码图片由后端从学校**原样透传**，以 Base64 内联在 JSON 中，
  * 这样只需一次往返，且不必把学校的会话 cookie 暴露给客户端。
@@ -22,10 +22,10 @@ data class CaptchaResponseDto(
 )
 
 /**
- * `POST /api/auth/login` 的请求体，见 `docs/API.md` §4.2。
+ * `POST /api/auth/login` 的请求体。
  *
- * 刻意**不重写** [toString]——`data class` 的默认实现会把明文密码打出来。
- * 网络日志已通过 `Logging.filter` 排除本请求（见 `di/NetworkModule`），
+ * 重写 [toString] 把密码与验证码掩成 `***`：`data class` 的默认实现会把明文密码打出来。
+ * 网络日志已通过 `Logging.filter` 排除登录请求（见 `di/NetworkModule`），
  * 这里再让密码无法被 `toString` 意外泄露，作为第二道防线。
  */
 @Serializable
@@ -40,7 +40,7 @@ data class LoginRequestDto(
 }
 
 /**
- * `POST /api/auth/login` 的响应，见 `docs/API.md` §4.2。
+ * `POST /api/auth/login` 的响应。
  *
  * `token` 是后端所持**已认证学校会话**的句柄，对客户端不透明。
  * 除 [token] 外的字段都是可选的：后端拿不到学生姓名时直接省略即可，客户端不会失败。
