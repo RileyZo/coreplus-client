@@ -20,6 +20,8 @@ import kotlinx.serialization.Serializable
  *   学校教务系统把它写在课程名之后的第二个文本节点里（同一门课的讲评课与实验课
  *   往往因此落在不同教室）。**不参与** [com.github.riley.coreplus.ui.theme.courseColor]
  *   的取名哈希，以保证同一门课各分组颜色一致。
+ *   两条来源都要产出它：直连从 HTML 的第二个文本节点解析，中转站读契约里的 `group`
+ *   （见 `data/remote/dto/CourseDto`）。
  * @property week 周数，如 3 表示第 3 周
  * @property weekday 星期，如 [Weekday.MONDAY]；调用其 [toString] 即可得到 "星期一"
  * @property bigSection 大节序号，如 1 表示第一大节
@@ -51,15 +53,36 @@ data class Course(
             teacher == other.teacher &&
             group == other.group
 
+    /**
+     * 「同一个格子里的同一门课」的身份串，四字段顺序固定。
+     *
+     * 两条数据源共用它，因此同一份课表数据不论从哪条来源进来都会得到同一个 id：
+     * - 后端未下发 `id` 时，[syntheticId] 拿它做哈希
+     * - [WeeklySchedule.Companion.of] 拿它做同格去重
+     *
+     * 字段值必须已经过 [CourseText] 清洗，否则一个尾随空格就会让两条来源分叉。
+     */
+    val cellIdentity: String get() = identity(name, teacher, location, group)
+
     companion object {
+        /**
+         * 拼接 [cellIdentity] 形式的身份串，供还没构造出 [Course] 的调用方使用
+         * （直连解析器在单元格内解析出的是中间结构，不是 [Course]）。
+         *
+         * 四字段顺序与分隔符**不可改动**：它们直接决定合成 id 的哈希，改了会让老用户的
+         * 本地缓存里所有合成 id 全部失效（删除课程会匹配不上）。
+         */
+        fun identity(name: String, teacher: String, location: String, group: String): String =
+            "$name|$teacher|$location|$group"
+
         /**
          * 后端未下发 `id` 时合成一个确定性标识。
          *
          * 同一格子上的同一门课每次合成结果相同，因此刷新后不会让 Compose 把它当成新课程。
          * 使用无符号十六进制避免负数 hashCode 产生连续两个连字符。
          *
-         * @param identity 区分同一格子内多门课的身份串。后端只下发课程名；
-         *   HTML 解析器会拼上教师 / 教室 / 分组，因为一个格子可以叠放多门课。
+         * @param identity 区分同一格子内多门课的身份串。一个格子可以叠放多门课，
+         *   所以只传课程名不够，两条来源都传 [cellIdentity]（教师 / 教室 / 分组一起算）。
          */
         fun syntheticId(week: Int, weekday: Weekday, bigSection: Int, identity: String): String =
             "w$week-d${weekday.value}-s$bigSection-${identity.hashCode().toUInt().toString(16)}"

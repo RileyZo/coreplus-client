@@ -15,8 +15,8 @@ import java.io.File
 /**
  * [ScheduleHtmlParser] 的单元测试。
  *
- * 夹具取自学校教务系统真实页面（`课表获取流程/schedule_example.html`）的骨架，
- * 保留三个关键结构：
+ * 夹具是上游课表页面结构的骨架（未经删减的原始页面只存本机、不入库，
+ * 见本文件末尾「上游完整页面」一节），保留三个关键结构：
  * 1. 每个格子有 `kbcontent1`（缩略，无教师）、`kbcontent`（详情，有教师）、`kbcontent`（空）三个 div；
  * 2. 同一格子用 `----------` 分隔线叠放多门课；
  * 3. 表格末尾有一行不含 div 的「备注:」行。
@@ -92,7 +92,7 @@ class ScheduleHtmlParserTest {
     /**
      * 把「周次」下拉框拼回夹具。
      *
-     * 夹具只截了表格部分，真实页面在表格上方还有 `select#zc`。
+     * 夹具只截了表格部分，上游页面在表格上方还有 `select#zc`。
      * 它看着像学期总周数的来源，但解析器**刻意不读**它（实测与学期长短无关、恒为 30），
      * 下面这几条用例就是为了钉住这个决定，免得以后有人把它「修」回去。
      */
@@ -252,25 +252,24 @@ class ScheduleHtmlParserTest {
         assertFalse("第 6 周有课", schedule.week(6)!!.isEmpty)
     }
 
-    // region 真实页面
+    // region 上游完整页面
 
     /**
-     * 上面的夹具都是手写骨架，这里直接拿 `课表获取流程/schedule_example.html`
-     * 这份完整真实页面做验收：它同时含有 30 个周次的下拉框与只排到第 16 周的课程，
-     * 两者不一致，恰好能证明解析器没被下拉框带偏。
+     * 上面的夹具都是手写骨架，这里再用一份未经删减的上游完整页面做端到端验收：
+     * 它同时含有 30 个周次的下拉框与只排到第 16 周的课程，两者不一致，
+     * 恰好能证明解析器没被下拉框带偏。
      *
-     * 无课教学周（跳周）的实例不在这份真课表里，由上面的合成夹具覆盖。
+     * 无课教学周（跳周）的实例不在这份页面里，由上面的合成夹具覆盖。
      *
-     * 从模块工作目录逐级往上找仓库根；找不到就跳过（比如只拷了 src 的 CI 环境）。
+     * 这份页面是上游原始响应，体积大且含真实个人信息，因此只存本机、不入库；
+     * 找不到就跳过而不是判失败（新 clone 的工作区与 CI 都没有它）。
      */
     @Test
     fun `the real timetable page ignores its 30-week selector and follows the courses`() {
-        val page = generateSequence(File(checkNotNull(System.getProperty("user.dir")))) { it.parentFile }
-            .mapNotNull { File(it, FIXTURE).takeIf(File::isFile) }
-            .firstOrNull()
+        val page = locateFixture()
 
-        // 只检出 src 的环境（比如 CI）里没有这份真页面，跳过而不是误报失败
-        assumeTrue("本地没找到 $FIXTURE", page != null)
+        // 缺夹具不等于解析器坏了，跳过而不是误报失败
+        assumeTrue("本地没找到夹具 $FIXTURE_NAME", page != null)
 
         val parsed = ScheduleHtmlParser.parse(page!!.readText())
 
@@ -282,7 +281,31 @@ class ScheduleHtmlParserTest {
         assertNull("考试周第 17 周不在缓存里，由展示层补足", parsed.week(17))
     }
 
+    /**
+     * 定位本机保存的上游完整页面。
+     *
+     * 存放目录因人而异，因此不写死路径：优先取 `-D$FIXTURE_PATH_PROPERTY=<文件>`，
+     * 否则从模块工作目录上溯到仓库根（以 `settings.gradle.kts` 为标记），
+     * 在根目录及其一级子目录里按 [FIXTURE_NAME] 查找。
+     */
+    private fun locateFixture(): File? {
+        System.getProperty(FIXTURE_PATH_PROPERTY)?.let { return File(it).takeIf(File::isFile) }
+
+        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir")))) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: return null
+
+        return sequenceOf(root)
+            .plus(root.listFiles()?.filter { it.isDirectory }.orEmpty().asSequence())
+            .map { File(it, FIXTURE_NAME) }
+            .firstOrNull(File::isFile)
+    }
+
     private companion object {
-        const val FIXTURE = "课表获取流程/schedule_example.html"
+        /** 夹具文件名：只按文件名找，它所在的目录名不出现在本仓库。 */
+        const val FIXTURE_NAME = "schedule_example.html"
+
+        /** 覆盖夹具完整路径的 JVM 属性，供非常规目录布局或 CI 使用。 */
+        const val FIXTURE_PATH_PROPERTY = "coreplus.scheduleFixture"
     }
 }

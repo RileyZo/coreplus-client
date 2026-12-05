@@ -29,7 +29,7 @@
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>
-    <string name="empty_no_cache_body">先选择获取方式，再登录教务系统即可拉取整学期课表；之后会一直保存在本机，无需联网也能查看。</string>
+    <string name="empty_no_cache_body">请先从教务系统或中转站获取课表</string>
     <string name="empty_fetch_schedule">获取课表</string>
     <string name="empty_week_title">这一周没有课</string>
     <string name="empty_week_body">第 %1$d 周没有任何课程安排。</string>
@@ -65,7 +65,6 @@
     <string name="data_source_school_desc">需要连接校园网，登录信息直接通过校园网提交给学校的教务系统，速度较快。</string>
     <string name="data_source_backend_title">从中转站获取课表</string>
     <string name="data_source_backend_desc">不需要连接校园网，登录信息会在加密后通过中转服务器转发给教务系统，速度较慢。</string>
-    <string name="data_source_backend_addition">该功能尚未实现，请等待后续版本更新</string>
 
     <!-- 登录 -->
     <string name="login_title">登录教务系统</string>

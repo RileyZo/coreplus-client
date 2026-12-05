@@ -84,4 +84,33 @@ data class WeeklySchedule(
     /** 删除指定课程（按 [Course.id] 匹配），返回新的周课表。 */
     fun withoutCourse(course: Course): WeeklySchedule =
         copy(courses = courses.filterNot { it.id == course.id })
+
+    companion object {
+        /**
+         * 把「某一周解析出的课程」整理成周课表。**两条数据源都必须走这里**，
+         * 因为同一条记录在两条链路上的整理规则只能有一份实现，否则同一个账号拉出来的
+         * 缓存无法逐字节对照（见 `后端对接文档.md` §9.4）。
+         *
+         * 1. **同格去重**：同一「星期 + 大节 + [Course.cellIdentity]」只保留第一条。
+         *    完全重复的记录留着会让一周里出现两个相同 id（删除只能删掉一条、
+         *    Compose 列表 key 也会冲突）；而身份不同的课程即使是同一个格子也要都留下
+         *    ——上游确实会把「只上 13-14 周的形势与政策」和「上 1-4,6-12 周的操作系统」
+         *    写进同一个格子。
+         * 2. **固定排序**：按星期、大节、再按 [Course.cellIdentity] 升序。表格渲染不依赖顺序，
+         *    但缓存 JSON 的对照依赖它：两条来源即使内容一致，顺序不同也会 diff 出一片红。
+         *    同一格子里叠放的多门课也参与排序（以身份串为决胜项），
+         *    这样结果不依赖上游页面 / 后端数组的原始顺序。
+         */
+        fun of(weekNumber: Int, courses: List<Course>): WeeklySchedule {
+            val distinct = courses.distinctBy {
+                Triple(it.weekday, it.bigSection, it.cellIdentity)
+            }
+            return WeeklySchedule(
+                weekNumber = weekNumber,
+                courses = distinct.sortedWith(
+                    compareBy({ it.weekday.value }, { it.bigSection }, { it.cellIdentity }),
+                ),
+            )
+        }
+    }
 }

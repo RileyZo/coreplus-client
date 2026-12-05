@@ -29,7 +29,15 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * 学校教务系统 HTTP 接口服务。
  *
- * 请求流程详见 `课表获取流程/教务系统请求流程.md`。
+ * ## 请求流程
+ *
+ * 三段式，且必须复用同一个客户端实例（会话靠 Cookie 串起来）：
+ *
+ * 1. `GET` 验证码图片，响应头写入会话 Cookie；
+ * 2. `POST` 登录表单，需携带上一步的 Cookie，表单里的凭据先经 [SchoolCredentialEncoder] 编码；
+ * 3. `GET` 课表页 HTML，需携带登录成功后的 Cookie。
+ *
+ * 根地址与三个端点路径均来自 [SchoolApiConfig]，本类不出现任何字面量。
  *
  * ## 会话管理
  *

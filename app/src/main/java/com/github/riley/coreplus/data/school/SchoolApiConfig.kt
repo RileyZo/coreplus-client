@@ -5,8 +5,6 @@ import com.github.riley.coreplus.BuildConfig
 /**
  * 学校教务系统接口地址与超时配置。
  *
- * 请求流程详见 `课表获取流程/教务系统请求流程.md`（该目录已 gitignore，不入库）。
- *
  * ## 为什么这里没有明文
  *
  * 本仓库是 public，而**根地址、三个端点路径、登录方法值都属于上游接口目录**，

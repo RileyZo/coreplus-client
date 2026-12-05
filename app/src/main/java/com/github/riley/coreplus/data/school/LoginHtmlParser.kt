@@ -5,8 +5,8 @@ import org.jsoup.Jsoup
 /**
  * 学校教务系统登录响应 HTML 解析器。
  *
- * 登录响应分析详见 `课表获取流程/login_success_example.html` 和
- * `课表获取流程/login_failure_example.html`。
+ * 上游登录接口返回 HTML 而不是 JSON，成功与失败页面结构完全不同，
+ * 只能靠节点是否存在来区分，见下方 [## 判断逻辑]。
  *
  * ## 判断逻辑
  *

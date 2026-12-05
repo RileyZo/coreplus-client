@@ -87,8 +87,6 @@ fun DataSourceSelectionDialog(
                         icon = R.drawable.ic_cloud,
                         title = stringResource(R.string.data_source_backend_title),
                         description = stringResource(R.string.data_source_backend_desc),
-                        addition = stringResource(R.string.data_source_backend_addition),
-                        enabled = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),

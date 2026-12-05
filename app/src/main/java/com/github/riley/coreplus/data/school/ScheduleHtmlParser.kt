@@ -1,6 +1,7 @@
 package com.github.riley.coreplus.data.school
 
 import com.github.riley.coreplus.domain.model.Course
+import com.github.riley.coreplus.domain.model.CourseText
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.model.WeeklySchedule
@@ -11,8 +12,6 @@ import org.jsoup.nodes.TextNode
 
 /**
  * 学校教务系统课表 HTML 解析器。
- *
- * 课表 HTML 结构详见 `课表获取流程/schedule_example.html`。
  *
  * ## HTML 结构
  *
@@ -91,10 +90,12 @@ object ScheduleHtmlParser {
                         allWeeks.add(week)
                         val courseRecord = Course(
                             // 同一格子里可能叠放多门同名课程（如「计算机组成原理」的两个分组），
-                            // 因此把教师、教室一起计入身份，避免合成出重复 id。
+                            // 因此把教师、教室、分组一起计入身份，避免合成出重复 id。
+                            // 身份串的拼法由 Course.identity 统一定义，中转站那边用的是同一个，
+                            // 所以后端不下发 id 时两条来源会得到完全相同的 id。
                             id = Course.syntheticId(
                                 week, weekday, bigSection,
-                                "${course.name}|${course.teacher}|${course.location}|${course.group}",
+                                Course.identity(course.name, course.teacher, course.location, course.group),
                             ),
                             name = course.name,
                             group = course.group,
@@ -120,7 +121,8 @@ object ScheduleHtmlParser {
         // 这一段缺口属于日历而非数据，交给 WeekCalculator.visibleWeekUpperBound 在展示层补足。
         val totalWeeks = allWeeks.maxOrNull() ?: 0
         val weeklySchedules = (1..totalWeeks).map { weekNum ->
-            WeeklySchedule(
+            // 去重与排序规则在 WeeklySchedule.of 里，与中转站映射共用一份实现
+            WeeklySchedule.of(
                 weekNumber = weekNum,
                 courses = coursesByWeek[weekNum] ?: emptyList(),
             )
@@ -178,13 +180,9 @@ object ScheduleHtmlParser {
 
     /** 是否为分隔线文本：去掉空白与 `&nbsp;` 后只剩 3 个以上连字符。 */
     private fun isSeparatorLine(raw: String): Boolean {
-        val text = cleanText(raw)
+        val text = CourseText.field(raw)
         return text.length >= 3 && text.all { it == '-' }
     }
-
-    /** Jsoup 会把 `&nbsp;` 解码成 U+00A0，而 Kotlin 的 [trim] 不认它是空白，需先替换掉。 */
-    private fun cleanText(raw: String): String =
-        raw.replace('\u00a0', ' ').trim()
 
     /**
      * 解析一段（即一门课）的节点。
@@ -202,6 +200,9 @@ object ScheduleHtmlParser {
      * 存进 [CellCourse.group] 而不是拼回课程名：拼进去会让同一门课的不同分组在
      * [com.github.riley.coreplus.ui.theme.courseColor] 下变成两种颜色，
      * 而且 `(分组01)` 宽 4 个全角，会踩穿课程名分行算法的「括号组不拆行」保护。
+     *
+     * 文本清洗（断空格、首尾空白、分组外层括号）一律走 [CourseText]，
+     * 中转站映射用的是同一个对象，两条来源不会因为清洗差异而分叉。
      */
     private fun parseSegment(nodes: List<Node>): CellCourse? {
         var name = ""
@@ -213,7 +214,7 @@ object ScheduleHtmlParser {
         for (node in nodes) {
             when (node) {
                 is TextNode -> {
-                    val text = cleanText(node.text())
+                    val text = CourseText.field(node.text())
                     if (text.isNotEmpty()) {
                         when {
                             name.isEmpty() -> name = text
@@ -222,7 +223,7 @@ object ScheduleHtmlParser {
                     }
                 }
                 is Element -> for (font in node.select("font[title]")) {
-                    val value = cleanText(font.text())
+                    val value = CourseText.field(font.text())
                     if (value.isEmpty()) continue
                     // 首值优先：同一段内每类 title 只应出现一次，重复时不被后到的覆盖
                     when (font.attr("title")) {
@@ -240,21 +241,12 @@ object ScheduleHtmlParser {
 
         return CellCourse(
             name = name,
-            group = stripWrappingParens(group),
+            group = CourseText.group(group),
             teacher = teacher,
             location = location,
             weekRange = weekRange,
         )
     }
-
-    /**
-     * 去掉包裹整个字符串的括号：`(分组01)` / `（分组01）` → `分组01`。
-     *
-     * 必须写成 `removeSurrounding("(", ")")`：单参数重载要求首尾是**同一个**分隔符，
-     * `removeSurrounding("(")` 对 `(分组01)` 什么都不做。
-     */
-    private fun stripWrappingParens(text: String): String =
-        text.trim().removeSurrounding("(", ")").removeSurrounding("（", "）")
 
     /**
      * 解析周次范围字符串。

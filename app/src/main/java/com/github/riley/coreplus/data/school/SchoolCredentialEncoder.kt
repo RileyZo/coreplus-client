@@ -4,7 +4,11 @@ package com.github.riley.coreplus.data.school
  * 学校教务系统登录凭据编码器。
  *
  * 实现学校系统要求的自定义 Base64 编码算法，将学号和密码编码后拼接提交。
- * 算法详见 `课表获取流程/教务系统请求流程.md` 中的 JavaScript 实现。
+ *
+ * 本对象是上游登录页前端 JavaScript（`encodeInp` / `getEncoded`）的逐行移植，
+ * 属于**必须与前端严格一致的兼容层**，不是可自由重构的实现：
+ * [KEY_STR] 字符集、位移组合方式、`===` 填充规则以及拼接用的分隔符 `%%%`
+ * 任何一处改动都会让服务端解出错误凭据，表现为登录静默失败。
  */
 object SchoolCredentialEncoder {
 
