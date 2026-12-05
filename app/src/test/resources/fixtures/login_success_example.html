@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta http-equiv="X-UA-Compatible" content="ie=edge" />
+	<link rel="stylesheet" type="text/css" href="/assets/css/common.css" />
+	<link rel="stylesheet" type="text/css" href="/assets/css/themes/edu-bg-balck.css" />
+	<title>TEST FIXTURE - LOGIN SUCCESS</title>
+</head>
+<body>
+	<div class="edu-container edu-bg-balck" id="zccd">
+		<div class="edu-aside">
+			<header class="edu-header edu-logo">
+				<div style="height:35px;width:121px;"></div>
+			</header>
+			<div class="lsm-expand-btn">
+				<div class="lsm-mini-btn">
+					<label><input type="checkbox" checked style="display:none;"><i></i></label>
+				</div>
+			</div>
+			<section class="edu-sideMenu">
+				<ul id="accordion" class="accordion">
+					<li>
+						<div class="link"><i class="iconfont icon-xitongguanli"></i>我的桌面</div>
+						<ul class="submenu">
+							<li>
+								<div class="link">公告留言<i class="iconfont icon-xiala"></i></div>
+								<ul class="submenu">
+									<li class="item-file" data-code="M1" data-yjcode="M1" data-ejcode="M1_E1" data-sjcode="M1_E1_S1" data-url="/m1/s1">
+										<a href="#" id="M1_E1_S1"><b class="dot"></b>已收公告</a>
+									</li>
+								</ul>
+							</li>
+						</ul>
+					</li>
+				</ul>
+			</section>
+		</div>
+		<div class="edu-main">
+			<div class="edu-header edu-navBar">
+				<div class="breadcrumbs">
+					<ul>
+						<li data-index="0"><a class="current"><span onclick="showTag('GRZX','',0,this)">个人中心</span></a><b></b></li>
+					</ul>
+				</div>
+				<div class="navBar-right">
+					<div class="edu-badge item">
+						<i class="icon-alarm" onclick="showMenuErji_menu('PTWH','/msg/list','消息通知',3)"></i>
+						<sup class="edu-badge__content is-fixed"><span id="xtconuts">0</span></sup>
+					</div>
+					<div class="edu-user">
+						<img src="/assets/images/avatar-placeholder.png">
+						<div class="edu-menu">
+							<div class="userInfo">
+								<div>
+									<!-- 用户名提取点：data-testid="username" -->
+									<p style="font-weight:500;" data-testid="username">TEST_USER</p>
+									<span style="font-size:12px;color:#888888">学生</span>
+								</div>
+							</div>
+							<ul class="user-settings">
+								<li onclick="showTag_1('GRZX','',0,this)"><i class="iconfont icongerenzhongxin"></i><span>个人中心</span></li>
+								<li onclick="showMenuErji_menu('PTWH','/pwd/change','修改密码',3)"><i class="iconfont iconxiugaimima"></i><span>修改密码</span></li>
+								<li onclick="tcdl()"><i class="iconfont icontuichudenglu"></i><span>退出登录</span></li>
+							</ul>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="edu-center">
+				<div id="edu-cm">
+					<iframe id="Frame0" name="Frame0" src="/fixtures/home?t1=1" data-code=""></iframe>
+				</div>
+			</div>
+		</div>
+	</div>
+	<form id="Form1" name="Form1" enctype="multipart/form-data" action="" target="hideFrame" method="post">
+		<input type="hidden" id="method" name="method" value="exit">
+	</form>
+	<iframe id="hideFrame" name="hideFrame" style="width:0;height:0;display:none;"></iframe>
+	<script src="/assets/js/jquery.min.js"></script>
+	<script>
+		  var frameIndex = 1;
+		  function showTag(code,sjcode,index,t){ /* fixture stub */ }
+		  function showTag_1(code,sjcode,index,t){ /* fixture stub */ }
+		  function showMenuErji_menu(code,modpicurl,menuname,level){ /* fixture stub */ }
+		  function tcdl(){ document.getElementById('Form1').submit(); }
+	</script>
+</body>
+</html>
