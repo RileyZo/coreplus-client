@@ -15,6 +15,9 @@ import com.github.riley.coreplus.domain.model.WeeklySchedule
  *    作息表一改，重新 [build] 即可。
  * 2. **连课视觉合并**（§2.4）：数据层保持「一条记录 = 一个大节」，
  *    仅在此处把同一天相邻、且 [Course.isSameCourseAs] 成立的大节合并为一个跨行块。
+ * 3. **错峰下课判定**（§6.7）：把块覆盖到的每条记录交给 [StaggeredDismissal.appliesTo]，
+ *    任一命中即置 [CourseBlock.staggeredDismissal]。判定始终按单条记录做——
+ *    合并只是视觉效果，不参与规则。
  *
  * 大节序号超出作息表范围的课程会被忽略。
  */
@@ -46,8 +49,11 @@ object ScheduleGridBuilder {
                 val startSection = sections[cursor]
                 val course = byBigSection.getValue(startSection)
                 val span = measureSpan(course, startSection, sections, byBigSection)
+                // 这个块视觉上覆盖到的全部课程记录：单节课时就是它自己，合并块则含被并进来的大节。
+                // 错峰判定逐条做，因此合并与否不会改变任何一条记录的结论
+                val mergedCourses = (0 until span).mapNotNull { byBigSection[startSection + it] }
 
-                buildBlock(course, startSection, span, timeTable)?.let { block ->
+                buildBlock(course, startSection, span, timeTable, mergedCourses)?.let { block ->
                     blocks += block
                     cells[rowIndexOf.getValue(startSection)][weekday] = block
                 }
@@ -93,12 +99,15 @@ object ScheduleGridBuilder {
      *
      * 起止时间 = 起始大节首小节开始 → 末尾大节末小节结束，
      * 即技术设计文档 §4 要求的「整个大节的起止时间，不区分课间」。
+     *
+     * @param mergedCourses 本块视觉上覆盖到的全部课程记录（首条即 [course]），用于错峰判定
      */
     private fun buildBlock(
         course: Course,
         startSection: Int,
         span: Int,
         timeTable: TimeTable,
+        mergedCourses: List<Course>,
     ): CourseBlock? {
         val start: BigSection = timeTable.bigSection(startSection) ?: return null
         val end: BigSection = timeTable.bigSection(startSection + span - 1) ?: start
@@ -116,6 +125,7 @@ object ScheduleGridBuilder {
             startTime = start.startTime,
             endTime = end.endTime,
             sectionLabels = labels,
+            staggeredDismissal = mergedCourses.any(StaggeredDismissal::appliesTo),
         )
     }
 }

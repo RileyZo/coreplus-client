@@ -7,7 +7,7 @@ import java.time.LocalDate
 /**
  * 轻量用户偏好仓库，与课表数据、作息表数据分开管理。
  *
- * 这三个键都很小且需要跨启动保留，因此走 DataStore Preferences；
+ * 这些键都很小且需要跨启动保留，因此走 DataStore Preferences；
  * 结构化数据（课表、作息表）仍按技术设计文档 §3 走内部存储的 JSON 文件。
  */
 interface SettingsRepository {
@@ -17,6 +17,14 @@ interface SettingsRepository {
 
     /** 是否在课表中显示周末两列。 */
     val showWeekend: Flow<Boolean>
+
+    /**
+     * 是否启用「错峰时间」显示。
+     *
+     * 只影响左侧时间轴（第 2 大节的四个时刻延后并改为提醒色），
+     * 课程块上的「错峰下课」标签与本开关无关。
+     */
+    val staggeredTimes: Flow<Boolean>
 
     /**
      * 用户手动指定的学期第一周星期一。
@@ -32,6 +40,8 @@ interface SettingsRepository {
     suspend fun setLayout(layout: ScheduleLayout)
 
     suspend fun setShowWeekend(showWeekend: Boolean)
+
+    suspend fun setStaggeredTimes(enabled: Boolean)
 
     /** 设置学期起始日；传 null 表示恢复自动推断。 */
     suspend fun setTermStartDate(date: LocalDate?)

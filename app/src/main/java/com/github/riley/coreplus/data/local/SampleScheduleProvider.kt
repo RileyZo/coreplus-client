@@ -16,7 +16,10 @@ import javax.inject.Singleton
  * 后端接上之后，用同一批数据可以直接对照排查两边渲染差异。
  *
  * 覆盖的场景：
- * - 周一第 1、2 大节：两节连课（`计算机组成原理`）
+ * - 周一第 1、2 大节：两节连课（`计算机组成原理`），且在**错峰楼栋**（弘毅楼）——
+ *   合并块跨到第 2 大节，应带「错峰下课」标签
+ * - 周三第 2 大节：单节且在错峰楼栋（尚美楼）——最常见的错峰形态
+ * - 周五第 2 大节：单节但**不在**错峰楼栋（启明楼），作为对照组，不应带标签
  * - 周二第 3、4 大节：两节连课（`数据结构`）
  * - 周四第 1、5 大节：同一天但不相邻，**不应**合并
  * - 周五第 3 大节：同一位教师（李四）的另一门课，**不应**与周一的课合并
@@ -36,28 +39,29 @@ class SampleScheduleProvider @Inject constructor() {
     private fun week1() = WeeklySchedule(
         weekNumber = 1,
         courses = listOf(
-            course("mock-1001", 1, "计算机组成原理", "启明楼605", "李四", Weekday.MONDAY, 1),
-            course("mock-1002", 1, "计算机组成原理", "启明楼605", "李四", Weekday.MONDAY, 2),
+            course("mock-1001", 1, "计算机组成原理", "弘毅楼605", "李四", Weekday.MONDAY, 1),
+            course("mock-1002", 1, "计算机组成原理", "弘毅楼605", "李四", Weekday.MONDAY, 2),
             course("mock-1003", 1, "大学体育", "体育馆", "王五", Weekday.MONDAY, 4),
             course("mock-1004", 1, "高等数学（上）", "主楼301", "赵六", Weekday.TUESDAY, 1),
             course("mock-1005", 1, "数据结构", "启明楼402", "孙七", Weekday.TUESDAY, 3),
             course("mock-1006", 1, "数据结构", "启明楼402", "孙七", Weekday.TUESDAY, 4),
-            course("mock-1007", 1, "线性代数", "主楼205", "周八", Weekday.WEDNESDAY, 2),
+            course("mock-1007", 1, "线性代数", "尚美楼205", "周八", Weekday.WEDNESDAY, 2),
             course("mock-1008", 1, "大学英语（三）", "外语楼110", "吴九", Weekday.THURSDAY, 1),
             course("mock-1009", 1, "形势与政策", "报告厅", "郑十", Weekday.THURSDAY, 5),
             course("mock-1010", 1, "操作系统", "启明楼603", "李四", Weekday.FRIDAY, 3),
+            course("mock-1011", 1, "概率论", "启明楼101", "钱十一", Weekday.FRIDAY, 2),
         ),
     )
 
     private fun week2() = WeeklySchedule(
         weekNumber = 2,
         courses = listOf(
-            course("mock-2001", 2, "计算机组成原理", "启明楼605", "李四", Weekday.MONDAY, 1),
-            course("mock-2002", 2, "计算机组成原理", "启明楼605", "李四", Weekday.MONDAY, 2),
+            course("mock-2001", 2, "计算机组成原理", "弘毅楼605", "李四", Weekday.MONDAY, 1),
+            course("mock-2002", 2, "计算机组成原理", "弘毅楼605", "李四", Weekday.MONDAY, 2),
             course("mock-2003", 2, "高等数学（上）", "主楼301", "赵六", Weekday.TUESDAY, 1),
             course("mock-2004", 2, "数据结构", "启明楼402", "孙七", Weekday.TUESDAY, 3),
             course("mock-2005", 2, "数据结构", "启明楼402", "孙七", Weekday.TUESDAY, 4),
-            course("mock-2006", 2, "线性代数", "主楼205", "周八", Weekday.WEDNESDAY, 2),
+            course("mock-2006", 2, "线性代数", "尚美楼205", "周八", Weekday.WEDNESDAY, 2),
             course("mock-2007", 2, "大学英语（三）", "外语楼110", "吴九", Weekday.THURSDAY, 1),
             course("mock-2008", 2, "计算机网络", "启明楼601", "钱十一", Weekday.FRIDAY, 3),
         ),

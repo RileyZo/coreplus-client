@@ -26,6 +26,7 @@
     <string name="schedule_load_sample">载入示例课表</string>
     <string name="schedule_list_placeholder">列表布局尚未实现，请先使用表格布局</string>
     <string name="schedule_show_weekend">显示周末</string>
+    <string name="schedule_staggered_times">错峰时间</string>
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>
@@ -45,6 +46,9 @@
     <string name="notice_current_week_today">今天是第 %1$d 周</string>
     <string name="notice_current_week_unknown">无法确定今天是第几周，请先设置学期开始日期</string>
 
+    <!-- 课程块标签 -->
+    <string name="course_tag_staggered">错峰下课</string>
+
     <!-- 课程详情 -->
     <string name="course_detail_title">课程详情</string>
     <string name="course_detail_teacher">教师</string>
@@ -56,6 +60,7 @@
     <string name="course_detail_week">周次</string>
     <string name="course_detail_unknown">未提供</string>
     <string name="course_detail_merged_hint">本课程为 %1$d 个大节连上</string>
+    <string name="course_detail_staggered_hint">本楼栋第 %1$d 大节错峰下课，延后 %2$d 分钟</string>
     <string name="course_detail_delete_warning">删除只影响本机缓存，下次刷新会恢复。请以学校实际通知为准。</string>
 
     <!-- 数据源选择 -->

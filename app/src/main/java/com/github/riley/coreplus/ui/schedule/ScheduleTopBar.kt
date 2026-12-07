@@ -60,6 +60,7 @@ fun ScheduleTopBar(
     onRefresh: () -> Unit,
     onSelectLayout: (ScheduleLayout) -> Unit,
     onToggleShowWeekend: () -> Unit,
+    onToggleStaggeredTimes: () -> Unit,
     onSelectWeek: (Int) -> Unit,
     onOpenTermStartPicker: () -> Unit,
     onLoadSample: () -> Unit,
@@ -123,7 +124,7 @@ fun ScheduleTopBar(
                     }
                     HorizontalDivider()
 
-                    // 显示周末开关：即时生效，菜单保持打开以便看到勾选变化
+                    // 显示开关：即时生效，菜单保持打开以便看到勾选变化
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.schedule_show_weekend)) },
                         leadingIcon = {
@@ -133,6 +134,19 @@ fun ScheduleTopBar(
                             )
                         },
                         onClick = onToggleShowWeekend,
+                    )
+
+                    // 错峰时间：只改左侧时间轴的显示（第 2 大节延后 15 分钟 + 提醒色），
+                    // 课程块上的「错峰下课」标签与本开关无关（技术设计文档 §6.7）
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_staggered_times)) },
+                        leadingIcon = {
+                            Checkbox(
+                                checked = state.staggeredTimes,
+                                onCheckedChange = null,
+                            )
+                        },
+                        onClick = onToggleStaggeredTimes,
                     )
 
                     HorizontalDivider()

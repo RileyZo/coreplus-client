@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.domain.schedule.StaggeredDismissal
+import com.github.riley.coreplus.ui.theme.alertColor
 
 
 /**
@@ -65,6 +67,21 @@ fun CourseDetailDialog(
                         text = stringResource(R.string.course_detail_merged_hint, block.span),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                // 错峰说明：措辞刻意绑定「第 2 大节」而不是「本课程下课时间」——
+                // 合并块可能同时跨第 2、3 大节，说成整块延后会给出错误的时刻。
+                // 这也是窄列下标签被丢弃后的兜底解释入口。
+                if (block.staggeredDismissal) {
+                    Text(
+                        text = stringResource(
+                            R.string.course_detail_staggered_hint,
+                            StaggeredDismissal.BIG_SECTION,
+                            StaggeredDismissal.DELAY_MINUTES.toInt(),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = alertColor(),
                     )
                     Spacer(Modifier.height(12.dp))
                 }

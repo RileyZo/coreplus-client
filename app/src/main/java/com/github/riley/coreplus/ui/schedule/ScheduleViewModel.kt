@@ -20,6 +20,7 @@ import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
 import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.ScheduleGridBuilder
+import com.github.riley.coreplus.domain.schedule.TimeRulerBuilder
 import com.github.riley.coreplus.domain.term.TermStartInference
 import com.github.riley.coreplus.domain.term.WeekCalculator
 import com.github.riley.coreplus.ui.common.UiMessage
@@ -106,10 +107,11 @@ class ScheduleViewModel @Inject constructor(
         val season: TimeTableSeason,
         val layout: ScheduleLayout,
         val showWeekend: Boolean,
+        val staggeredTimes: Boolean,
         val userTermStart: LocalDate?,
     )
 
-    /** [RepositorySnapshot] 中来自除「显示周末」之外的五个流，分开组合以避免超过 5 元的 `combine` 重载。 */
+    /** [RepositorySnapshot] 中除两个开关之外的五个流，分开组合以避免超过 5 元的 `combine` 重载。 */
     private data class SnapshotBase(
         val schedule: Schedule?,
         val timeTables: Map<TimeTableSeason, TimeTable>,
@@ -131,13 +133,15 @@ class ScheduleViewModel @Inject constructor(
             SnapshotBase(schedule, timeTables, season, layout, userTermStart)
         },
         settingsRepository.showWeekend,
-    ) { base, showWeekend ->
+        settingsRepository.staggeredTimes,
+    ) { base, showWeekend, staggeredTimes ->
         RepositorySnapshot(
             schedule = base.schedule,
             timeTables = base.timeTables,
             season = base.season,
             layout = base.layout,
             showWeekend = showWeekend,
+            staggeredTimes = staggeredTimes,
             userTermStart = base.userTermStart,
         )
     }.flowOn(defaultDispatcher)   // buildState 里要跑连课合并，放到后台线程
@@ -336,6 +340,18 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 切换是否按「错峰时间」显示左侧时间轴。
+     *
+     * 与 [toggleShowWeekend] 同构：两个都是纯展示开关，落盘后 `combine` 重新发射，
+     * 时间轴在 [buildState] 里重新展开，不需要额外的通知机制。
+     */
+    fun toggleStaggeredTimes() {
+        viewModelScope.launch {
+            settingsRepository.setStaggeredTimes(!uiState.value.staggeredTimes)
+        }
+    }
+
     fun showTermStartPicker() {
         interaction.update { it.copy(termStartPickerVisible = true) }
     }
@@ -417,6 +433,8 @@ class ScheduleViewModel @Inject constructor(
             season = season,
             layout = snapshot.layout,
             showWeekend = snapshot.showWeekend,
+            staggeredTimes = snapshot.staggeredTimes,
+            ruler = TimeRulerBuilder.build(timeTable, snapshot.staggeredTimes),
             grid = ScheduleGridBuilder.build(displayed, timeTable),
             refreshing = ui.refreshing,
             dataSourcePickerVisible = ui.dataSourcePickerVisible,

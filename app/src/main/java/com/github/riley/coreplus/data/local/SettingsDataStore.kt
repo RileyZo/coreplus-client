@@ -93,6 +93,17 @@ class SettingsDataStore @Inject constructor(
         prefs[Keys.SHOW_WEEKEND] ?: true
     }
 
+    /**
+     * 是否启用「错峰时间」显示；默认关闭。
+     *
+     * 开启后左侧时间轴 2-1 / 2-2 的四个时刻整体延后
+     * [com.github.riley.coreplus.domain.schedule.StaggeredDismissal.DELAY_MINUTES] 分钟并改用提醒色。
+     * 课程块上的「错峰下课」标签**不受**本开关影响，始终显示。
+     */
+    val staggeredTimes: Flow<Boolean> = preferences.map { prefs ->
+        prefs[Keys.STAGGERED_TIMES] ?: false
+    }
+
     suspend fun setSelectedSeason(season: TimeTableSeason) {
         edit { it[Keys.SELECTED_SEASON] = season.name }
     }
@@ -117,6 +128,10 @@ class SettingsDataStore @Inject constructor(
         edit { it[Keys.SHOW_WEEKEND] = showWeekend }
     }
 
+    suspend fun setStaggeredTimes(enabled: Boolean) {
+        edit { it[Keys.STAGGERED_TIMES] = enabled }
+    }
+
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         runCatching { context.settingsDataStore.edit(block) }
             .onFailure { Log.w(TAG, "写入设置失败", it) }
@@ -128,6 +143,7 @@ class SettingsDataStore @Inject constructor(
         val TERM_START_DATE = stringPreferencesKey("term_start_date")
         val TERM_START_PROMPTED = booleanPreferencesKey("term_start_prompted")
         val SHOW_WEEKEND = booleanPreferencesKey("show_weekend")
+        val STAGGERED_TIMES = booleanPreferencesKey("staggered_times")
     }
 
     private companion object {

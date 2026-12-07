@@ -339,4 +339,113 @@ class ScheduleGridBuilderTest {
             block.endTime,
         )
     }
+
+    // region 错峰下课判定（技术设计文档 §6.7）
+
+    @Test
+    fun `should mark staggeredDismissal for a big section 2 course in a listed building`() {
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.WEDNESDAY, 2, location = "尚美楼205"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals(1, grid.blocks.size)
+        assertTrue("名单内楼栋的第 2 大节应标为错峰下课", grid.blocks[0].staggeredDismissal)
+    }
+
+    @Test
+    fun `should NOT mark staggeredDismissal when the building is not listed`() {
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.WEDNESDAY, 2, location = "启明楼205"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertFalse("名单外楼栋不应标为错峰下课", grid.blocks[0].staggeredDismissal)
+    }
+
+    @Test
+    fun `should NOT mark staggeredDismissal for big sections other than 2`() {
+        // 判定只看单条记录自己的大节号：同一栋名单内楼里的其他大节不算错峰下课
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.MONDAY, 1, location = "尚美楼205"),
+                course(Weekday.TUESDAY, 3, location = "尚美楼205"),
+                course(Weekday.THURSDAY, 5, location = "尚美楼205"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals(3, grid.blocks.size)
+        assertTrue(
+            "非第 2 大节不应标为错峰下课",
+            grid.blocks.none { it.staggeredDismissal },
+        )
+    }
+
+    @Test
+    fun `should mark staggeredDismissal on a merged 1+2 block because it covers big section 2`() {
+        // 连课合并只是视觉效果：块里那条第 2 大节的记录仍然命中错峰规则
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.MONDAY, 1, location = "弘毅楼605"),
+                course(Weekday.MONDAY, 2, location = "弘毅楼605"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals("应合并为一个块", 1, grid.blocks.size)
+        assertEquals(2, grid.blocks[0].span)
+        assertTrue("覆盖到第 2 大节的合并块应标为错峰下课", grid.blocks[0].staggeredDismissal)
+    }
+
+    @Test
+    fun `should mark staggeredDismissal on a merged 2+3 block since merging is visual only`() {
+        // 跨午休的 2+3 连堂同样带标签：错峰判定永远按单条课程记录做，不对合并结果特判
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.FRIDAY, 2, location = "致远楼101"),
+                course(Weekday.FRIDAY, 3, location = "致远楼101"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals(1, grid.blocks.size)
+        val block = grid.blocks[0]
+        assertEquals(2, block.startBigSection)
+        assertEquals(2, block.span)
+        assertTrue(block.staggeredDismissal)
+    }
+
+    @Test
+    fun `should NOT mark staggeredDismissal when a merged block starts after big section 2`() {
+        // 3+4 连堂全在名单内楼栋，但不覆盖第 2 大节 → 不打标签
+        val week = WeeklySchedule(
+            weekNumber = 1,
+            courses = listOf(
+                course(Weekday.TUESDAY, 3, location = "尚美楼402"),
+                course(Weekday.TUESDAY, 4, location = "尚美楼402"),
+            ),
+        )
+
+        val grid = ScheduleGridBuilder.build(week, summer)
+
+        assertEquals(1, grid.blocks.size)
+        assertFalse(grid.blocks[0].staggeredDismissal)
+    }
+
+    // endregion
 }

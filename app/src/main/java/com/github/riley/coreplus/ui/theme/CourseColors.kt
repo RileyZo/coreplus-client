@@ -54,7 +54,22 @@ private val DarkPalette = listOf(
  */
 @Composable
 fun courseColor(courseName: String): CourseColor {
-    val palette = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) DarkPalette else LightPalette
+    val palette = if (isDarkSurface()) DarkPalette else LightPalette
     val index = Math.floorMod(courseName.hashCode(), palette.size)
     return palette[index]
 }
+
+/**
+ * 当前是否为深色配色。
+ *
+ * 不用 `isSystemInDarkTheme()`：CoreTheme 开了动态取色，实际生效的配色可能跟系统主题不一致，
+ * 而这里要回答的是「当前背景是亮还是暗」。因此直接看 surface 的相对亮度。
+ *
+ * courseColor 与 alertColor 共用它，避免两处各写一份阈值。
+ */
+@Composable
+internal fun isDarkSurface(): Boolean =
+    MaterialTheme.colorScheme.surface.luminance() < DARK_SURFACE_LUMINANCE
+
+/** 判定深色配色的表面亮度阈值。 */
+private const val DARK_SURFACE_LUMINANCE = 0.5f

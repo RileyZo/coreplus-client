@@ -105,6 +105,7 @@ fun ScheduleScreen(
                 onRefresh = viewModel::requestRefresh,
                 onSelectLayout = viewModel::setLayout,
                 onToggleShowWeekend = viewModel::toggleShowWeekend,
+                onToggleStaggeredTimes = viewModel::toggleStaggeredTimes,
                 onSelectWeek = viewModel::selectWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
@@ -241,7 +242,7 @@ private fun TableContent(
     ) {
         ScheduleTable(
             grid = grid,
-            timeTable = state.timeTable ?: return,
+            ruler = state.ruler,
             modifier = Modifier.fillMaxSize(),
             weekStartDate = weekStartDate,
             today = today,

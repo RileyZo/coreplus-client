@@ -34,14 +34,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.riley.coreplus.R
-import com.github.riley.coreplus.domain.model.Section
-import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import com.github.riley.coreplus.ui.common.display
+import com.github.riley.coreplus.ui.theme.alertColor
 import java.time.LocalDate
-import java.time.LocalTime
 
 /**
  * 课表的**卡片式布局**。
@@ -54,7 +53,8 @@ import java.time.LocalTime
  * - 午休/晚休提示：插入在时间间隙处
  *
  * @param grid 已算好时间与连课合并的表格数据
- * @param timeTable 当前作息表，用于获取所有小节的时间信息
+ * @param ruler 已展开好的时间轴小节（含错峰平移与标记）。时间轴与表体定位**共用这一份**，
+ *   两者的行序因此不可能错位；开启「错峰时间」后第 2 大节的四个时刻已在这里延后
  * @param weekStartDate 所显示那一周的星期一，用于表头标注日期与高亮今天；null 时不标注
  * @param today 今天的日期，用于高亮当天所在的列
  * @param showWeekend 是否显示周六、周日两列；false 时只显示周一至周五
@@ -65,7 +65,7 @@ import java.time.LocalTime
 @Composable
 fun ScheduleTable(
     grid: ScheduleGrid,
-    timeTable: TimeTable,
+    ruler: List<RulerSection>,
     modifier: Modifier = Modifier,
     weekStartDate: LocalDate? = null,
     today: LocalDate? = null,
@@ -79,23 +79,9 @@ fun ScheduleTable(
     }
     val verticalScrollState = rememberScrollState()
 
-    // 获取所有小节（展开大节）
-    val allSections = remember(timeTable) {
-        timeTable.bigSections.flatMap { bigSection ->
-            bigSection.sections.map { section ->
-                SectionInfo(
-                    bigSectionIndex = bigSection.index,
-                    sectionIndex = section.index,
-                    startTime = section.startTime,
-                    endTime = section.endTime,
-                )
-            }
-        }
-    }
-
     // 固定的午休和晚休位置：午休在2-2和3-1之间，晚休在4-2和5-1之间
-    val breakItems = remember(allSections) {
-        fixedBreaks(allSections)
+    val breakItems = remember(ruler) {
+        fixedBreaks(ruler)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -145,7 +131,7 @@ fun ScheduleTable(
         ) {
             // 行头：小节号 + 时间
             TimeRuler(
-                sections = allSections,
+                sections = ruler,
                 breakItems = breakItems,
                 rowHeight = RowHeight,
                 breakHeight = BreakHeight,
@@ -155,7 +141,7 @@ fun ScheduleTable(
             GridBody(
                 grid = grid,
                 days = days,
-                sections = allSections,
+                sections = ruler,
                 breakItems = breakItems,
                 rowHeight = RowHeight,
                 breakHeight = BreakHeight,
@@ -164,19 +150,6 @@ fun ScheduleTable(
             )
         }
     }
-}
-
-/**
- * 小节信息，用于渲染行头和表格体。
- */
-private data class SectionInfo(
-    val bigSectionIndex: Int,
-    val sectionIndex: Int,
-    val startTime: LocalTime,
-    val endTime: LocalTime,
-) {
-    /** 小节编号，形如 "1-1"、"1-2"。 */
-    val label: String get() = "$bigSectionIndex-$sectionIndex"
 }
 
 /**
@@ -193,7 +166,7 @@ private data class BreakItem(
  * 午休位于第2-2小节之后（即第2大节和第3大节之间）
  * 晚休位于第4-2小节之后（即第4大节和第5大节之间）
  */
-private fun fixedBreaks(sections: List<SectionInfo>): List<BreakItem> {
+private fun fixedBreaks(sections: List<RulerSection>): List<BreakItem> {
     val breaks = mutableListOf<BreakItem>()
 
     // 查找 2-2 小节的位置
@@ -271,10 +244,13 @@ private sealed interface RulerItem {
  * 左侧时间轴。
  *
  * 显示每个小节的编号和起止时间，以及在休息位置显示午休/晚休提示。
+ *
+ * [RulerSection.staggered] 为 true 的行（开启「错峰时间」后的 2-1 / 2-2）连编号带时刻
+ * 整体改用提醒色，让「这几行是错峰时间」成组可读。
  */
 @Composable
 private fun TimeRuler(
-    sections: List<SectionInfo>,
+    sections: List<RulerSection>,
     breakItems: List<BreakItem>,
     rowHeight: Dp,
     breakHeight: Dp,
@@ -282,6 +258,7 @@ private fun TimeRuler(
 ) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
     val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val alert = alertColor()
     val timeStyle = MaterialTheme.typography.labelSmall
     val labelStyle = MaterialTheme.typography.labelSmall
     val breakStyle = MaterialTheme.typography.labelSmall
@@ -310,6 +287,8 @@ private fun TimeRuler(
         modifier = modifier,
         content = {
             sections.forEachIndexed { index, section ->
+                // 错峰行：编号与时刻都换成提醒色；null 表示用各自的默认色
+                val staggeredTint = if (section.staggered) alert else null
                 Column(
                     modifier = Modifier.layoutId(RulerItem.SectionLabel(index)),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -317,13 +296,13 @@ private fun TimeRuler(
                     Text(
                         text = section.label,
                         style = labelStyle,
-                        color = labelColor,
+                        color = staggeredTint ?: labelColor,
                         textAlign = TextAlign.Center,
                     )
                     Text(
                         text = "${section.startTime.display()}\n${section.endTime.display()}",
                         style = timeStyle,
-                        color = timeColor,
+                        color = staggeredTint ?: timeColor,
                         textAlign = TextAlign.Center,
                         lineHeight = timeStyle.fontSize,
                     )
@@ -405,7 +384,7 @@ private fun TimeRuler(
 private fun GridBody(
     grid: ScheduleGrid,
     days: List<Weekday>,
-    sections: List<SectionInfo>,
+    sections: List<RulerSection>,
     breakItems: List<BreakItem>,
     rowHeight: Dp,
     breakHeight: Dp,
@@ -590,7 +569,7 @@ private data class RenderInfo(
  * @return 索引，未找到返回 -1
  */
 private fun findBigSectionStartIndex(
-    sections: List<SectionInfo>,
+    sections: List<RulerSection>,
     bigSectionIndex: Int,
 ): Int {
     return sections.indexOfFirst {
@@ -626,13 +605,13 @@ private fun findCourseBlock(
     grid: ScheduleGrid,
     day: Weekday,
     sectionIndex: Int,
-    sections: List<SectionInfo>,
+    sections: List<RulerSection>,
 ): CourseBlock? {
-    val sectionInfo = sections.getOrNull(sectionIndex) ?: return null
+    val rulerSection = sections.getOrNull(sectionIndex) ?: return null
 
     for (block in grid.blocks) {
         if (block.course.weekday != day) continue
-        if (sectionInfo.bigSectionIndex in block.startBigSection..block.endBigSection) {
+        if (rulerSection.bigSectionIndex in block.startBigSection..block.endBigSection) {
             return block
         }
     }

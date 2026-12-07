@@ -6,6 +6,7 @@ import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableSeason
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import java.time.LocalDate
 
@@ -68,6 +69,22 @@ data class ScheduleUiState(
 
     /** 是否在课表中显示周末两列（周六、周日）。 */
     val showWeekend: Boolean = true,
+
+    /**
+     * 是否启用「错峰时间」显示（技术设计文档 §6.7）。
+     *
+     * 只影响 [ruler]：开启后 2-1 / 2-2 的四个时刻整体延后 15 分钟并改用提醒色。
+     * 课程块上的「错峰下课」标签**不受**本开关控制，始终显示。
+     */
+    val staggeredTimes: Boolean = false,
+
+    /**
+     * 已展开好的左侧时间轴，按「大节升序 → 小节原序」排列。
+     *
+     * 时间轴与表体定位共用这一份，行序不可能错位。错峰开关开启时第 2 大节的两行
+     * 已在这里完成平移并打上 [RulerSection.staggered]，Composable 只负责画。
+     */
+    val ruler: List<RulerSection> = emptyList(),
 
     /** 已算好的表格数据（含连课合并与实时时间）。 */
     val grid: ScheduleGrid? = null,

@@ -25,6 +25,10 @@ import java.time.format.DateTimeFormatter
  * @property startTime 起始大节的首小节开始时间
  * @property endTime 末尾大节的末小节结束时间
  * @property sectionLabels 覆盖到的小节编号，形如 `["1-1", "1-2", "2-1", "2-2"]`
+ * @property staggeredDismissal 该块覆盖到的课程里是否有错峰下课的
+ *   （第 2 大节 + 楼栋在 [StaggeredDismissal.BUILDINGS] 内）。UI 据此画提醒色标签。
+ *   合并块的判定是「任一被覆盖的单条记录命中即为 true」——连课只是视觉效果，
+ *   错峰规则始终按单条课程记录判定（见 [StaggeredDismissal.appliesTo]）
  */
 data class CourseBlock(
     val course: Course,
@@ -33,6 +37,7 @@ data class CourseBlock(
     val startTime: LocalTime,
     val endTime: LocalTime,
     val sectionLabels: List<String>,
+    val staggeredDismissal: Boolean = false,
 ) {
     /** 结束大节序号。 */
     val endBigSection: Int get() = startBigSection + span - 1
