@@ -287,7 +287,7 @@ private fun TimeRuler(
         modifier = modifier,
         content = {
             sections.forEachIndexed { index, section ->
-                // 错峰行：编号与时刻都换成提醒色；null 表示用各自的默认色
+                // 错峰行：时刻都换成提醒色；null 表示用各自的默认色
                 val staggeredTint = if (section.staggered) alert else null
                 Column(
                     modifier = Modifier.layoutId(RulerItem.SectionLabel(index)),
@@ -296,7 +296,7 @@ private fun TimeRuler(
                     Text(
                         text = section.label,
                         style = labelStyle,
-                        color = staggeredTint ?: labelColor,
+                        color = labelColor,
                         textAlign = TextAlign.Center,
                     )
                     Text(
