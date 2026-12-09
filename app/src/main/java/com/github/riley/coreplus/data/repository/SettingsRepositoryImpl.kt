@@ -2,6 +2,7 @@ package com.github.riley.coreplus.data.repository
 
 import com.github.riley.coreplus.data.local.SettingsDataStore
 import com.github.riley.coreplus.domain.model.ScheduleLayout
+import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -25,6 +26,8 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override val staggeredTimes: Flow<Boolean> = dataStore.staggeredTimes
 
+    override val themeMode: Flow<ThemeMode> = dataStore.themeMode
+
     override val termStartDate: Flow<LocalDate?> = dataStore.termStartDate
 
     override val termStartPrompted: Flow<Boolean> = dataStore.termStartPrompted
@@ -39,6 +42,10 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setStaggeredTimes(enabled: Boolean) {
         dataStore.setStaggeredTimes(enabled)
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.setThemeMode(mode)
     }
 
     override suspend fun setTermStartDate(date: LocalDate?) {

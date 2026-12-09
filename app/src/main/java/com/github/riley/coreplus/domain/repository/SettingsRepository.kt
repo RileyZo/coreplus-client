@@ -1,6 +1,7 @@
 package com.github.riley.coreplus.domain.repository
 
 import com.github.riley.coreplus.domain.model.ScheduleLayout
+import com.github.riley.coreplus.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -17,6 +18,14 @@ interface SettingsRepository {
 
     /** 是否在课表中显示周末两列。 */
     val showWeekend: Flow<Boolean>
+
+    /**
+     * 显示模式（浅色 / 深色 / 跟随系统）。
+     *
+     * 作用于整个应用的配色，由 `MainActivity` 在渲染 `CoreTheme` 时读取；
+     * 默认跟随系统，用户手动选定后不再随系统设置变化。
+     */
+    val themeMode: Flow<ThemeMode>
 
     /**
      * 是否启用「错峰时间」显示。
@@ -42,6 +51,8 @@ interface SettingsRepository {
     suspend fun setShowWeekend(showWeekend: Boolean)
 
     suspend fun setStaggeredTimes(enabled: Boolean)
+
+    suspend fun setThemeMode(mode: ThemeMode)
 
     /** 设置学期起始日；传 null 表示恢复自动推断。 */
     suspend fun setTermStartDate(date: LocalDate?)

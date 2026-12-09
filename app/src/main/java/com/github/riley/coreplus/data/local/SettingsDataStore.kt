@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.github.riley.coreplus.domain.model.ScheduleLayout
+import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -93,6 +94,11 @@ class SettingsDataStore @Inject constructor(
         prefs[Keys.SHOW_WEEKEND] ?: true
     }
 
+    /** 显示模式（浅色 / 深色 / 跟随系统）；默认跟随系统。 */
+    val themeMode: Flow<ThemeMode> = preferences.map { prefs ->
+        ThemeMode.fromName(prefs[Keys.THEME_MODE])
+    }
+
     /**
      * 是否启用「错峰时间」显示；默认关闭。
      *
@@ -132,6 +138,10 @@ class SettingsDataStore @Inject constructor(
         edit { it[Keys.STAGGERED_TIMES] = enabled }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         runCatching { context.settingsDataStore.edit(block) }
             .onFailure { Log.w(TAG, "写入设置失败", it) }
@@ -144,6 +154,7 @@ class SettingsDataStore @Inject constructor(
         val TERM_START_PROMPTED = booleanPreferencesKey("term_start_prompted")
         val SHOW_WEEKEND = booleanPreferencesKey("show_weekend")
         val STAGGERED_TIMES = booleanPreferencesKey("staggered_times")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     private companion object {

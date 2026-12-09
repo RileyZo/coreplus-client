@@ -27,6 +27,12 @@
     <string name="schedule_list_placeholder">列表布局尚未实现，请先使用表格布局</string>
     <string name="schedule_show_weekend">显示周末</string>
     <string name="schedule_staggered_times">错峰时间</string>
+    <string name="schedule_more_settings">更多设置</string>
+
+    <!-- 更多设置 -->
+    <string name="settings_show_weekend_desc">关掉后课表只显示周一至周五</string>
+    <string name="settings_theme_mode">显示模式</string>
+    <string name="settings_theme_mode_desc">固定浅色或深色，或跟随系统的深色设置</string>
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>

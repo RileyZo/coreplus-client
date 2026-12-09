@@ -4,8 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.github.riley.coreplus.ui.schedule.ScheduleScreen
 import com.github.riley.coreplus.ui.theme.CoreTheme
+import com.github.riley.coreplus.ui.theme.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -17,15 +21,22 @@ import dagger.hilt.android.AndroidEntryPoint
  *
  * [enableEdgeToEdge] 让内容延伸到状态栏与导航栏下方；
  * `Scaffold` 与 `TopAppBar` 会自行消费窗口 insets，因此不需要在这里额外加 padding。
+ *
+ * 显示模式（浅色 / 深色 / 跟随系统）在「更多设置」对话框里修改，但它作用于整个应用，
+ * 所以由挂在 Activity 上的 [ThemeViewModel] 持有：偏好一变，下面的 `collectAsState`
+ * 重抛，`CoreTheme` 重算配色，无需任何手动通知。
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CoreTheme {
+            val themeMode by themeViewModel.themeMode.collectAsState()
+            CoreTheme(themeMode = themeMode) {
                 ScheduleScreen()
             }
         }

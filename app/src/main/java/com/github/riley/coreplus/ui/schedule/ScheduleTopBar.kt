@@ -50,7 +50,9 @@ import com.github.riley.coreplus.ui.common.display
  * - [TopAppBar]：标题（含可点开查看所有周次的 [TextButton]）、当前作息表季节（点开即编辑）、溢出菜单
  * - 第二行（按需）：未缓存周的回退提示
  *
- * 周次切换（上一周 / 下一周）通过课表主体上的左右滑动手势完成，不在此处显示箭头按钮。
+ * 溢出菜单最后一项是「更多设置」，点开 [MoreSettingsDialog]：显示周末与显示模式都在那里，
+ * 不再占菜单位置。周次切换（上一周 / 下一周）通过课表主体上的左右滑动手势完成，
+ * 不在此处显示箭头按钮。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -68,6 +70,7 @@ fun ScheduleTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var weekDialogVisible by remember { mutableStateOf(false) }
+    var moreSettingsVisible by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TopAppBar(
@@ -124,18 +127,6 @@ fun ScheduleTopBar(
                     }
                     HorizontalDivider()
 
-                    // 显示开关：即时生效，菜单保持打开以便看到勾选变化
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.schedule_show_weekend)) },
-                        leadingIcon = {
-                            Checkbox(
-                                checked = state.showWeekend,
-                                onCheckedChange = null,
-                            )
-                        },
-                        onClick = onToggleShowWeekend,
-                    )
-
                     // 错峰时间：只改左侧时间轴的显示（第 2 大节延后 15 分钟 + 提醒色），
                     // 课程块上的「错峰下课」标签与本开关无关（技术设计文档 §6.7）
                     DropdownMenuItem(
@@ -149,8 +140,6 @@ fun ScheduleTopBar(
                         onClick = onToggleStaggeredTimes,
                     )
 
-                    HorizontalDivider()
-
                     // 开发期后门：后端未就绪时用它验证表格渲染。release 构建不出现
                     if (showSampleEntry) {
                         HorizontalDivider()
@@ -162,10 +151,32 @@ fun ScheduleTopBar(
                             },
                         )
                     }
+
+                    // 菜单固定以「更多设置」收尾：不常碰的展示偏好都收到那个对话框里去了
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_more_settings)) },
+                        leadingIcon = {
+                            Icon(painterResource(R.drawable.ic_settings), contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            moreSettingsVisible = true
+                        },
+                    )
                 }
             },
         )
 
+    }
+
+    // 「更多设置」对话框
+    if (moreSettingsVisible) {
+        MoreSettingsDialog(
+            showWeekend = state.showWeekend,
+            onToggleShowWeekend = onToggleShowWeekend,
+            onDismissRequest = { moreSettingsVisible = false },
+        )
     }
 
     // 周次选择对话框
