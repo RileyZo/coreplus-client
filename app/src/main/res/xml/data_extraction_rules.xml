@@ -4,16 +4,17 @@
    for details.
 -->
 <data-extraction-rules>
-    <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
-    </cloud-backup>
     <!--
-    <device-transfer>
-        <include .../>
-        <exclude .../>
-    </device-transfer>
+      凭据文件（credential_vault.enc）既不上云备份，也不随换机迁移。
+
+      两个清单都要写：设备迁移默认允许的范围比云备份更宽，只挡其中一个仍会泄露密文。
+      密钥在 AndroidKeyStore 里不可导出，所以到新设备上这份密文也解不开，
+      排除它是纵深防御，同时也是一条可读的约定：凭据不出本机。
     -->
+    <cloud-backup>
+        <exclude domain="file" path="credential_vault.enc" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="credential_vault.enc" />
+    </device-transfer>
 </data-extraction-rules>

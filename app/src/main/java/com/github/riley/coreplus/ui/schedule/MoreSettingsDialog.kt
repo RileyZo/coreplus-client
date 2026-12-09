@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +23,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,12 +41,17 @@ import com.github.riley.coreplus.ui.theme.ThemeViewModel
 /**
  * 「更多设置」对话框（顶部溢出菜单最后一项）。
  *
- * 收纳的都是「不需要每天碰、但确实要能改」的展示偏好：
+ * 收纳的都是「不需要每天碰、但确实要能改」的偏好：
  * - **显示周末**：课表是否渲染周六、周日两列（技术设计文档 §6.6），关掉后表格只剩周一至周五
  * - **显示模式**：浅色 / 深色 / 跟随系统，即时生效并持久化（§7）
+ * - **记住账号和密码**：与登录对话框底部那个复选框是同一个偏好，这里还多一个「清除已保存的凭据」按钮
  *
- * 两项都**选中即生效**，所以没有「确定 / 取消」按钮，右上角关闭即可——
+ * 各项都**选中即生效**，所以没有「确定 / 取消」按钮，右上角关闭即可——
  * 与作息表窗口的夏/冬切换一致，避免用户为了看效果反复开关对话框。
+ *
+ * 「清除已保存的凭据」**只删数据、不动开关**：按钮就在开关旁边，
+ * 把它们绑在一起反而会让用户想「只删一次」时误关功能（清除后的反馈由 Snackbar 给出，
+ * 见 `ScheduleViewModel.clearRememberedLogin`）。
  *
  * 两个选项分属两个 ViewModel 是有意的：显示周末要回流进课表状态（表格列数由
  * `ScheduleUiState.showWeekend` 决定），而显示模式作用于全局配色，
@@ -56,6 +63,9 @@ import com.github.riley.coreplus.ui.theme.ThemeViewModel
 fun MoreSettingsDialog(
     showWeekend: Boolean,
     onToggleShowWeekend: () -> Unit,
+    rememberLogin: Boolean,
+    onToggleRememberLogin: () -> Unit,
+    onClearRememberedLogin: () -> Unit,
     onDismissRequest: () -> Unit,
     viewModel: ThemeViewModel = hiltViewModel(),
 ) {
@@ -114,6 +124,39 @@ fun MoreSettingsDialog(
                     }
                     // 回调只报告「用户想切一下」，新值由 ViewModel 从当前状态取反
                     Switch(checked = showWeekend, onCheckedChange = { onToggleShowWeekend() })
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                // 记住账号和密码：与登录对话框的复选框读同一个偏好，改哪边都立即同步
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onToggleRememberLogin),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_remember_credentials),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_remember_credentials_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = rememberLogin, onCheckedChange = { onToggleRememberLogin() })
+                }
+
+                // 清除只删凭据、不改开关：是否继续记住留给用户
+                Button(
+                    onClick = onClearRememberedLogin,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(stringResource(R.string.settings_clear_credentials))
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))

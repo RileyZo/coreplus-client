@@ -46,6 +46,14 @@ interface SettingsRepository {
     /** 是否已经就「设置学期开始日期」提示过用户，用于避免每次启动都弹提示。 */
     val termStartPrompted: Flow<Boolean>
 
+    /**
+     * 是否「记住账号和密码」；默认关闭。
+     *
+     * 本仓库只负责这个开关。凭据本体（学号与密码的密文）**不住在这里**，
+     * 而由 [CredentialVault] 单独加密保管：偏好会随备份迁移，凭据不应该。
+     */
+    val rememberLogin: Flow<Boolean>
+
     suspend fun setLayout(layout: ScheduleLayout)
 
     suspend fun setShowWeekend(showWeekend: Boolean)
@@ -58,4 +66,12 @@ interface SettingsRepository {
     suspend fun setTermStartDate(date: LocalDate?)
 
     suspend fun markTermStartPrompted()
+
+    /**
+     * 设定「记住账号和密码」开关。
+     *
+     * 只写偏好，不碰凭据。**关掉开关时调用方必须跟着清掉已保存的凭据**
+     * （见 [CredentialVault.clear]），否则用户以为关掉了、密码其实还在磁盘上。
+     */
+    suspend fun setRememberLogin(enabled: Boolean)
 }

@@ -38,11 +38,14 @@ import com.github.riley.coreplus.BuildConfig
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.ui.common.UiMessage
 import com.github.riley.coreplus.ui.login.DataSourceSelectionDialog
 import com.github.riley.coreplus.ui.login.LoginDialog
+import com.github.riley.coreplus.ui.login.LoginViewModel
 import com.github.riley.coreplus.ui.schedule.table.ScheduleTable
 import com.github.riley.coreplus.ui.timetable.TimeTableDialog
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /**
  * 课表主界面。
@@ -57,8 +60,13 @@ import java.time.LocalDate
  *
  * ## 提示走 Channel 而非状态
  *
- * [ScheduleViewModel.messages] 是 `Channel`，`showSnackbar` 挂起直到用户看到，
+ * [ScheduleViewModel.messages] 与 [LoginViewModel.messages] 都是 `Channel`，`showSnackbar` 挂起直到用户看到，
  * 因此多条提示会依次播放而不会互相覆盖；旋转屏幕也不会重放（不是状态的一部分）。
+ *
+ * 两个 ViewModel 的提示汇入同一个 [SnackbarHostState]：登录框里取消「记住账号和密码」
+ * 会触发一条「已清除」提示，而对话框本身没有自己的 Snackbar 容器。
+ * 两个 `hiltViewModel()` 拿到的是同一个实例，因为 `Dialog` 不改变
+ * `LocalViewModelStoreOwner`（[LoginDialog] 内部也是同样的道理）。
  *
  * ## 周次切换
  *
@@ -69,12 +77,13 @@ import java.time.LocalDate
 fun ScheduleScreen(
     modifier: Modifier = Modifier,
     viewModel: ScheduleViewModel = hiltViewModel(),
+    loginViewModel: LoginViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(viewModel, snackbarHostState) {
-        viewModel.messages.collect { message ->
+    LaunchedEffect(viewModel, loginViewModel, snackbarHostState) {
+        suspend fun present(message: UiMessage) {
             val result = snackbarHostState.showSnackbar(
                 message = message.text,
                 actionLabel = message.actionLabel,
@@ -82,6 +91,10 @@ fun ScheduleScreen(
             )
             if (result == SnackbarResult.ActionPerformed) message.onAction?.invoke()
         }
+
+        // 两个 Channel 并行订阅：showSnackbar 会挂起直到用户看完，串行 await 会让第二个来源永远收不到
+        launch { viewModel.messages.collect { present(it) } }
+        launch { loginViewModel.messages.collect { present(it) } }
     }
 
     // 今天与「正在显示那一周的星期一」。用于表头标注日期、高亮今天所在的列
@@ -106,6 +119,8 @@ fun ScheduleScreen(
                 onSelectLayout = viewModel::setLayout,
                 onToggleShowWeekend = viewModel::toggleShowWeekend,
                 onToggleStaggeredTimes = viewModel::toggleStaggeredTimes,
+                onToggleRememberLogin = viewModel::toggleRememberLogin,
+                onClearRememberedLogin = viewModel::clearRememberedLogin,
                 onSelectWeek = viewModel::selectWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
@@ -156,6 +171,7 @@ fun ScheduleScreen(
             dataSource = state.pendingDataSource,
             onDismissRequest = viewModel::dismissLogin,
             onLoginSucceeded = viewModel::onLoginSucceeded,
+            viewModel = loginViewModel,
         )
     }
 

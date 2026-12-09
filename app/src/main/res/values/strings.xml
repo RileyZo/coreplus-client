@@ -32,7 +32,10 @@
     <!-- 更多设置 -->
     <string name="settings_show_weekend_desc">关掉后课表只显示周一至周五</string>
     <string name="settings_theme_mode">显示模式</string>
-    <string name="settings_theme_mode_desc">固定浅色或深色，或跟随系统的深色设置</string>
+    <string name="settings_theme_mode_desc">选择软件的深浅配色方案</string>
+    <string name="settings_remember_credentials">记住账号和密码到本地</string>
+    <string name="settings_remember_credentials_desc">登录成功后用系统硬件密钥加密存在本机，下次打开登录界面自动填写。</string>
+    <string name="settings_clear_credentials">清除已保存的凭据</string>
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>
@@ -51,6 +54,9 @@
     <string name="notice_term_start_reset">已恢复为自动推断</string>
     <string name="notice_current_week_today">今天是第 %1$d 周</string>
     <string name="notice_current_week_unknown">无法确定今天是第几周，请先设置学期开始日期</string>
+    <string name="notice_credentials_cleared">已清除保存的账号和密码</string>
+    <string name="notice_credentials_none">本机没有保存的账号和密码</string>
+    <string name="notice_credentials_save_failed">无法保存账号和密码，下次登录需要重新输入</string>
 
     <!-- 课程块标签 -->
     <string name="course_tag_staggered">错峰下课</string>
@@ -79,7 +85,7 @@
 
     <!-- 登录 -->
     <string name="login_title">登录教务系统</string>
-    <string name="login_subtitle">每次刷新都需要重新登录。账号、密码与登录状态都不会保存在本机。</string>
+    <string name="login_subtitle">登录教务系统以获取课表。课表获取有冷却，请勿在短时间内多次获取课表。</string>
     <string name="login_student_id">学号</string>
     <string name="login_password">密码</string>
     <string name="login_captcha">验证码</string>
@@ -90,6 +96,8 @@
     <string name="login_captcha_loading">验证码加载中…</string>
     <string name="login_captcha_failed">验证码加载失败\n点击重试</string>
     <string name="login_captcha_image">验证码图片，点击可刷新</string>
+    <string name="login_remember_credentials">记住账号和密码</string>
+    <string name="login_remember_credentials_desc">加密存在本机，下次自动填充；可在「更多设置」里清除。</string>
     <string name="login_student_id_required">请输入学号</string>
     <string name="login_password_required">请输入密码</string>
     <string name="login_captcha_required">请输入验证码</string>

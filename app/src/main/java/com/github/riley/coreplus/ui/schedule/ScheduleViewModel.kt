@@ -15,6 +15,7 @@ import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.AuthRepository
+import com.github.riley.coreplus.domain.repository.CredentialVault
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
@@ -76,6 +77,7 @@ class ScheduleViewModel @Inject constructor(
     private val timeTableRepository: TimeTableRepository,
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
+    private val credentialVault: CredentialVault,
     @ApplicationContext private val context: Context,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -108,6 +110,7 @@ class ScheduleViewModel @Inject constructor(
         val layout: ScheduleLayout,
         val showWeekend: Boolean,
         val staggeredTimes: Boolean,
+        val rememberLogin: Boolean,
         val userTermStart: LocalDate?,
     )
 
@@ -134,7 +137,8 @@ class ScheduleViewModel @Inject constructor(
         },
         settingsRepository.showWeekend,
         settingsRepository.staggeredTimes,
-    ) { base, showWeekend, staggeredTimes ->
+        settingsRepository.rememberLogin,
+    ) { base, showWeekend, staggeredTimes, rememberLogin ->
         RepositorySnapshot(
             schedule = base.schedule,
             timeTables = base.timeTables,
@@ -142,6 +146,7 @@ class ScheduleViewModel @Inject constructor(
             layout = base.layout,
             showWeekend = showWeekend,
             staggeredTimes = staggeredTimes,
+            rememberLogin = rememberLogin,
             userTermStart = base.userTermStart,
         )
     }.flowOn(defaultDispatcher)   // buildState 里要跑连课合并，放到后台线程
@@ -352,6 +357,42 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 切换「记住账号和密码」。
+     *
+     * 开关本身走 `SettingsRepository`，与登录对话框里的复选框读同一个键，
+     * 因此两处不会漂到两种状态。**关掉时连带删除已存凭据**：
+     * 只改开关不删数据，用户以为关掉了但密码其实还在磁盘上。
+     * 提示仅在确实删掉了内容时发出，没存过就不虚报「已清除」。
+     */
+    fun toggleRememberLogin() {
+        viewModelScope.launch {
+            val enabled = !uiState.value.rememberLogin
+            settingsRepository.setRememberLogin(enabled)
+            if (!enabled && credentialVault.clear()) {
+                _messages.send(UiMessage(context.getString(R.string.notice_credentials_cleared)))
+            }
+        }
+    }
+
+    /**
+     * 只删除已保存的凭据，**不动开关**。
+     *
+     * 这个按钮就在开关旁边，是否继续记住留给用户自己决定：
+     * 保持开启时下次登录成功会重新存一份。
+     * 本机本来没内容也要给反馈，否则用户分不清「清掉了」还是「从来没存过」。
+     */
+    fun clearRememberedLogin() {
+        viewModelScope.launch {
+            val text = if (credentialVault.clear()) {
+                R.string.notice_credentials_cleared
+            } else {
+                R.string.notice_credentials_none
+            }
+            _messages.send(UiMessage(context.getString(text)))
+        }
+    }
+
     fun showTermStartPicker() {
         interaction.update { it.copy(termStartPickerVisible = true) }
     }
@@ -434,6 +475,7 @@ class ScheduleViewModel @Inject constructor(
             layout = snapshot.layout,
             showWeekend = snapshot.showWeekend,
             staggeredTimes = snapshot.staggeredTimes,
+            rememberLogin = snapshot.rememberLogin,
             ruler = TimeRulerBuilder.build(timeTable, snapshot.staggeredTimes),
             grid = ScheduleGridBuilder.build(displayed, timeTable),
             refreshing = ui.refreshing,

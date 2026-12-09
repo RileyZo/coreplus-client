@@ -110,6 +110,17 @@ class SettingsDataStore @Inject constructor(
         prefs[Keys.STAGGERED_TIMES] ?: false
     }
 
+    /**
+     * 是否「记住账号和密码」；**默认关闭**。
+     *
+     * 这里只持久化一个布尔开关。学号与密码本身走
+     * [com.github.riley.coreplus.domain.repository.CredentialVault]（Keystore 加密的独立文件），不与普通偏好混存：
+     * 既便于从备份里排除，也让「清除」只需删一个文件。
+     */
+    val rememberLogin: Flow<Boolean> = preferences.map { prefs ->
+        prefs[Keys.REMEMBER_LOGIN] ?: false
+    }
+
     suspend fun setSelectedSeason(season: TimeTableSeason) {
         edit { it[Keys.SELECTED_SEASON] = season.name }
     }
@@ -142,6 +153,10 @@ class SettingsDataStore @Inject constructor(
         edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setRememberLogin(enabled: Boolean) {
+        edit { it[Keys.REMEMBER_LOGIN] = enabled }
+    }
+
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         runCatching { context.settingsDataStore.edit(block) }
             .onFailure { Log.w(TAG, "写入设置失败", it) }
@@ -155,6 +170,7 @@ class SettingsDataStore @Inject constructor(
         val SHOW_WEEKEND = booleanPreferencesKey("show_weekend")
         val STAGGERED_TIMES = booleanPreferencesKey("staggered_times")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val REMEMBER_LOGIN = booleanPreferencesKey("remember_login")
     }
 
     private companion object {

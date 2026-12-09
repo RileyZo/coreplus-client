@@ -1,10 +1,14 @@
 package com.github.riley.coreplus.di
 
+import com.github.riley.coreplus.data.local.AndroidKeystoreKeyProvider
+import com.github.riley.coreplus.data.local.CredentialKeyProvider
+import com.github.riley.coreplus.data.local.CredentialVaultImpl
 import com.github.riley.coreplus.data.repository.AuthRepositoryImpl
 import com.github.riley.coreplus.data.repository.ScheduleRepositoryImpl
 import com.github.riley.coreplus.data.repository.SettingsRepositoryImpl
 import com.github.riley.coreplus.data.repository.TimeTableRepositoryImpl
 import com.github.riley.coreplus.domain.repository.AuthRepository
+import com.github.riley.coreplus.domain.repository.CredentialVault
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
@@ -80,4 +84,20 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    /**
+     * 凭据保险库。**单例是必须的**：它内部的 `Mutex` 要真正串行化读写，
+     * 多个实例各自持锁会互相覆盖同一个临时文件。
+     */
+    @Binds
+    @Singleton
+    abstract fun bindCredentialVault(impl: CredentialVaultImpl): CredentialVault
+
+    /**
+     * 密钥提供者同样单例，但生产代码只有一个实现；
+     * 抽成接口只是为了单元测试能注入软件密钥（Robolectric 不实现 AndroidKeyStore）。
+     */
+    @Binds
+    @Singleton
+    abstract fun bindCredentialKeyProvider(impl: AndroidKeystoreKeyProvider): CredentialKeyProvider
 }

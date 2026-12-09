@@ -32,6 +32,8 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override val termStartPrompted: Flow<Boolean> = dataStore.termStartPrompted
 
+    override val rememberLogin: Flow<Boolean> = dataStore.rememberLogin
+
     override suspend fun setLayout(layout: ScheduleLayout) {
         dataStore.setLayout(layout)
     }
@@ -54,5 +56,9 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun markTermStartPrompted() {
         dataStore.setTermStartPrompted(true)
+    }
+
+    override suspend fun setRememberLogin(enabled: Boolean) {
+        dataStore.setRememberLogin(enabled)
     }
 }

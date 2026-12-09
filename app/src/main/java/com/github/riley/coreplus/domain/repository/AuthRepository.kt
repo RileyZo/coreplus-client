@@ -10,8 +10,11 @@ import com.github.riley.coreplus.domain.model.DataSourceType
  * （先取验证码图片、再连同账号密码一起提交），后端代为持有学校会话，
  * 并把该会话的句柄以 token 形式下发。
  *
- * **token 与凭据均不落盘**（技术设计文档 §1「不允许缓存账号密码；token 有效期约 1 小时，不缓存」）：
- * token 只存内存单例，学号与密码只存在于 Compose 状态、对话框关闭即清空。
+ * **会话凭据从不落盘**（技术设计文档 §1）：token 与学校 Cookie 只存内存单例，进程被回收即消失。
+ *
+ * 学号与密码**默认也不落盘**（只存在于 Compose 状态、对话框关闭即清空），
+ * 但用户显式勾选「记住账号和密码」后会走 [CredentialVault]：那是另一套代码负责的
+ * Keystore 加密存储，与本仓库无关，也不会延长任何会话凭据的存活时间。
  */
 interface AuthRepository {
 

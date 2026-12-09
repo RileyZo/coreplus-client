@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.ImageBitmap
  * @property captchaImage 已解码的验证码图片
  * @property errorText 已解析好的错误文案，直接展示
  * @property loginSucceeded 登录成功。UI 观察它来关闭对话框并触发课表拉取
+ * @property rememberLogin 「记住账号和密码」勾选状态。它同时是一个持久化偏好（默认 false），
+ *   因此这里的值是仓库当前值的镜像，而不是仅属于本次会话的选择
  */
 data class LoginUiState(
     val captchaLoading: Boolean = false,
@@ -25,6 +27,7 @@ data class LoginUiState(
     val submitting: Boolean = false,
     val errorText: String? = null,
     val loginSucceeded: Boolean = false,
+    val rememberLogin: Boolean = false,
 ) {
     /** 「登录」按钮是否可点。提交中禁用，避免重复请求打到有配额的学校接口上。 */
     val canSubmit: Boolean get() = !submitting && !captchaLoading && studentId.isNotBlank() &&

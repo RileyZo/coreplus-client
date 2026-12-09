@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,8 +66,16 @@ import com.github.riley.coreplus.domain.model.DataSourceType
  *
  * `Dialog` 不改变 `LocalViewModelStoreOwner`，[LoginViewModel] 由 Activity 持有、
  * 关闭对话框不会销毁它。若直接复用旧状态，很可能拿到一张已过期的验证码
- * （`captchaId` TTL 只有 300 秒）。因此用 [DisposableEffect] 在打开时强制 [LoginViewModel.refreshCaptcha]，
+ * （`captchaId` TTL 只有 300 秒）。因此用 [DisposableEffect] 在打开时调
+ * [LoginViewModel.onDialogOpened]（拉新验证码 + 按开关预填凭据），
  * 关闭时 [LoginViewModel.clear] 抹掉所有凭据。
+ *
+ * ## 「记住账号和密码」
+ *
+ * 表单底部一个默认不勾选的复选框，**两种数据源都有**（本对话框只有一个，与来源无关）。
+ * 它读写的是同一个持久化偏好，与「更多设置」里那个开关完全同步；
+ * 勾选后只在登录成功时写入加密凭据，取消勾选会立即清除（见 [LoginViewModel.toggleRememberLogin]）。
+ * 验证码永远不保存，也不参与预填。
  *
  * @param dataSource 数据源类型，决定从哪个后端获取验证码和提交登录
  */
@@ -80,7 +89,7 @@ fun LoginDialog(
     val state by viewModel.uiState.collectAsState()
 
     DisposableEffect(viewModel, dataSource) {
-        viewModel.refreshCaptcha(dataSource)
+        viewModel.onDialogOpened(dataSource)
         onDispose { viewModel.clear() }
     }
 
@@ -177,6 +186,20 @@ fun LoginDialog(
                             .width(112.dp)
                             .heightIn(min = 56.dp),
                         onRefresh = { viewModel.refreshCaptcha(dataSource) },
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                // 复选框与文字各自只有一条触发路径（与「更多设置」的写法一致），不会重复切换
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = state.rememberLogin,
+                        onCheckedChange = { viewModel.toggleRememberLogin(it) },
+                        enabled = !state.submitting,
+                    )
+                    Text(
+                        text = stringResource(R.string.login_remember_credentials),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
 

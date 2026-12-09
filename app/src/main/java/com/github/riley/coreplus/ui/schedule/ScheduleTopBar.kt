@@ -50,7 +50,7 @@ import com.github.riley.coreplus.ui.common.display
  * - [TopAppBar]：标题（含可点开查看所有周次的 [TextButton]）、当前作息表季节（点开即编辑）、溢出菜单
  * - 第二行（按需）：未缓存周的回退提示
  *
- * 溢出菜单最后一项是「更多设置」，点开 [MoreSettingsDialog]：显示周末与显示模式都在那里，
+ * 溢出菜单最后一项是「更多设置」，点开 [MoreSettingsDialog]：显示周末、显示模式与记住账号密码都在那里，
  * 不再占菜单位置。周次切换（上一周 / 下一周）通过课表主体上的左右滑动手势完成，
  * 不在此处显示箭头按钮。
  */
@@ -63,6 +63,8 @@ fun ScheduleTopBar(
     onSelectLayout: (ScheduleLayout) -> Unit,
     onToggleShowWeekend: () -> Unit,
     onToggleStaggeredTimes: () -> Unit,
+    onToggleRememberLogin: () -> Unit,
+    onClearRememberedLogin: () -> Unit,
     onSelectWeek: (Int) -> Unit,
     onOpenTermStartPicker: () -> Unit,
     onLoadSample: () -> Unit,
@@ -175,6 +177,9 @@ fun ScheduleTopBar(
         MoreSettingsDialog(
             showWeekend = state.showWeekend,
             onToggleShowWeekend = onToggleShowWeekend,
+            rememberLogin = state.rememberLogin,
+            onToggleRememberLogin = onToggleRememberLogin,
+            onClearRememberedLogin = onClearRememberedLogin,
             onDismissRequest = { moreSettingsVisible = false },
         )
     }

@@ -13,14 +13,21 @@ import com.github.riley.coreplus.domain.error.requiresNewCaptcha
 import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CaptchaResult
+import com.github.riley.coreplus.domain.repository.CredentialVault
 import com.github.riley.coreplus.domain.repository.LoginCredentials
+import com.github.riley.coreplus.domain.repository.SettingsRepository
+import com.github.riley.coreplus.ui.common.UiMessage
 import com.github.riley.coreplus.ui.common.toUserMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,10 +55,19 @@ import javax.inject.Inject
  *
  * 学校直连模式不使用 captchaId（会话由 cookie 维持），但验证码仍然是一次性的。
  *
- * ## 凭据不落盘
+ * ## 凭据何时落盘
  *
- * 学号与密码只存在于 [state]；[clear] 会在对话框关闭时把整个状态重置为初始值。
- * token/cookie 由对应数据源写进内存单例，同样不落盘（技术设计文档 §1）。
+ * token/cookie 始终只存内存单例，从不落盘（技术设计文档 §1）。
+ *
+ * 学号与密码默认也只存在于 [state]（[clear] 在对话框关闭时重置整个状态），
+ * 但用户可以在表单里勾选「记住账号和密码」：
+ * - 只有**登录成功**后才会写入，失败的密码没资格被记住；
+ * - 写入交给 [CredentialVault]，密文以 Keystore 硬件密钥加密，磁盘上不存在明文；
+ * - 取消勾选会**立即删除**已保存的凭据，而不是仅仅不再填充；
+ * - 开关与清除入口同时出现在本对话框与「更多设置」里，二者读写同一份偏好，
+ *   不会漂移到两种状态（这也是为什么开关状态在 [onDialogOpened] 里从仓库重读）。
+ *
+ * 无论是否勾选，成功之后内存里的密码都会被抹掉（见 [submit]），与旧行为一致。
  *
  * ## 生命周期
  *
@@ -63,6 +79,8 @@ import javax.inject.Inject
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val credentialVault: CredentialVault,
+    private val settingsRepository: SettingsRepository,
     @ApplicationContext private val context: Context,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -75,6 +93,18 @@ class LoginViewModel @Inject constructor(
 
     /** 当前使用的数据源。在 refreshCaptcha() 中设置，submit() 中使用。 */
     private var dataSource: DataSourceType = DataSourceType.BACKEND
+
+    /**
+     * 本次对话框生命周期内是否已用保存的凭据填过表。
+     *
+     * 没有这个标志的话，登录失败后自动刷新验证码会把用户刚改过的学号/密码重新盖一遍。
+     * [clear] 会复位它，因此下次打开对话框仍能填充。
+     */
+    private var prefilled = false
+
+    /** 一次性提示（如「已清除保存的账号和密码」）。与 ScheduleViewModel 同样走 Channel，避免旋转后重弹。 */
+    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
+    val messages: Flow<UiMessage> = _messages.receiveAsFlow()
 
     /**
      * 拉一张新验证码。会清空已输入的验证码文本，因为旧答案必然作废。
@@ -128,6 +158,50 @@ class LoginViewModel @Inject constructor(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * 登录对话框每次打开时调用（见 `LoginDialog` 的 `DisposableEffect`）。
+     *
+     * 两件必须做的事：拉一张新验证码（避开已过期的旧图），以及按开关决定是否预填凭据。
+     * 预填只发生在字段为空时，不覆盖用户已经输入的内容。
+     */
+    fun onDialogOpened(source: DataSourceType) {
+        viewModelScope.launch {
+            val enabled = runCatching { settingsRepository.rememberLogin.first() }
+                .getOrDefault(defaultValue = false)
+            state.update { it.copy(rememberLogin = enabled) }
+            if (enabled && !prefilled) prefillFromVault()
+        }
+        refreshCaptcha(source)
+    }
+
+    /** 读出已保存的凭据并填入空字段。解不开 / 没保存过时静默跳过，表单就是普通的空表单。 */
+    private suspend fun prefillFromVault() {
+        prefilled = true
+        val remembered = credentialVault.load() ?: return
+        state.update {
+            it.copy(
+                studentId = it.studentId.ifBlank { remembered.studentId },
+                password = it.password.ifBlank { remembered.password },
+            )
+        }
+    }
+
+    /**
+     * 勾选 / 取消「记住账号和密码」。
+     *
+     * 取消时连带删除已存凭据：只改开关不删数据，用户以为关掉了但密码还在磁盘上。
+     * 确实删掉了东西才提示，没存过就不虚报「已清除」。
+     */
+    fun toggleRememberLogin(checked: Boolean) {
+        state.update { it.copy(rememberLogin = checked, errorText = null) }
+        viewModelScope.launch {
+            settingsRepository.setRememberLogin(checked)
+            if (!checked && credentialVault.clear()) {
+                _messages.send(UiMessage(context.getString(R.string.notice_credentials_cleared)))
             }
         }
     }
@@ -195,6 +269,11 @@ class LoginViewModel @Inject constructor(
             )
 
             if (error == null) {
+                // 先落盘再抹内存里的密码——顺序反了就再也拿不到值了。
+                // 保存失败要告诉用户：默默没记住，比报错更坑。
+                if (current.rememberLogin && !credentialVault.save(current.studentId, current.password)) {
+                    _messages.send(UiMessage(context.getString(R.string.notice_credentials_save_failed)))
+                }
                 // 立刻抹掉密码；对话框随后关闭并调用 clear() 做二次清理
                 state.update { it.copy(submitting = false, loginSucceeded = true, password = "", captchaCode = "") }
                 return@launch
@@ -211,10 +290,11 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    /** 对话框关闭时调用：抹掉学号、密码、验证码与图片。 */
+    /** 对话框关闭时调用：抹掉学号、密码、验证码与图片（已加密保存的凭据不受影响）。 */
     fun clear() {
         captchaId = null
         dataSource = DataSourceType.BACKEND
+        prefilled = false
         state.value = LoginUiState()
     }
 

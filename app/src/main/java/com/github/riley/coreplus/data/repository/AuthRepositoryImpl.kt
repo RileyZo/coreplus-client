@@ -22,8 +22,11 @@ import javax.inject.Singleton
  * - [DataSourceType.BACKEND]：走 CorePlus 后端中转，token 由后端管理
  * - [DataSourceType.SCHOOL_DIRECT]：直连学校教务系统，cookie 由学校管理
  *
- * **凭据不做任何持久化**——学号与密码由调用方（登录对话框的 Compose 状态）持有，
- * 用完即弃，符合技术设计文档 §1「不允许缓存账号密码」。
+ * **会话凭据不做任何持久化**，token / Cookie 只写内存单例。
+ *
+ * 学号与密码也不从本仓库落盘：它们由调用方（登录对话框的 Compose 状态）传入、用完即弃。
+ * 用户勾选「记住账号和密码」时，保存由 `CredentialVault` 在登录成功后单独完成（见
+ * [com.github.riley.coreplus.ui.login.LoginViewModel]），本类不感知那个开关。
  */
 @Singleton
 class AuthRepositoryImpl @Inject constructor(

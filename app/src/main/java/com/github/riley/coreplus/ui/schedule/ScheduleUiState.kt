@@ -79,6 +79,14 @@ data class ScheduleUiState(
     val staggeredTimes: Boolean = false,
 
     /**
+     * 是否「记住账号和密码」。
+     *
+     * 与登录对话框底部那个复选框是**同一个持久化偏好**，两处任一改都立刻同步到另一处。
+     * 这里只带开关；凭据本体在 `CredentialVault` 里，UI 状态不碰明文。
+     */
+    val rememberLogin: Boolean = false,
+
+    /**
      * 已展开好的左侧时间轴，按「大节升序 → 小节原序」排列。
      *
      * 时间轴与表体定位共用这一份，行序不可能错位。错峰开关开启时第 2 大节的两行
