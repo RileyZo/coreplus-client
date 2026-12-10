@@ -27,6 +27,14 @@ object ApiConfig {
     /** `GET` 获取整学期课表。 */
     const val PATH_SCHEDULE: String = "schedule"
 
+    /**
+     * `GET` 公共课表缓存池列表（匿名）。
+     *
+     * 两个池端点**均无需 `Authorization`**，未登录可直接读；
+     * 单条路径由 [poolEntryUrl] 拼接班级键。
+     */
+    const val PATH_SCHEDULE_POOL: String = "schedule/pool"
+
     // endregion
 
     // region 超时
@@ -50,4 +58,13 @@ object ApiConfig {
     val captchaUrl: String get() = url(PATH_CAPTCHA)
     val loginUrl: String get() = url(PATH_LOGIN)
     val scheduleUrl: String get() = url(PATH_SCHEDULE)
+    val poolUrl: String get() = url(PATH_SCHEDULE_POOL)
+
+    /**
+     * `GET /schedule/pool/{key}` 的完整地址。
+     *
+     * [key] 服务端要求定宽 8 位纯数字，无需 URL 转义，这里不重复校验：
+     * 格式非法后端回 400 `INVALID_REQUEST`，客户端已能处理。
+     */
+    fun poolEntryUrl(key: String): String = url("$PATH_SCHEDULE_POOL/${key.trim()}")
 }

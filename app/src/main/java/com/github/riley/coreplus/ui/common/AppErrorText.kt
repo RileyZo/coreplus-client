@@ -33,6 +33,10 @@ fun AppError.toUserMessage(context: Context): String = when (this) {
     is AppError.BadRequest ->
         serverMessage ?: context.getString(R.string.error_bad_request)
 
+    // 池里没这份数据，不是会话问题：文案引导稍后重试 / 自行拉取，不提示重登
+    is AppError.NotCached ->
+        serverMessage ?: context.getString(R.string.error_not_cached)
+
     is AppError.RateLimited -> retryAfterSeconds
         ?.takeIf { it > 0 }
         ?.let { context.getString(R.string.error_rate_limited_with_seconds, it) }

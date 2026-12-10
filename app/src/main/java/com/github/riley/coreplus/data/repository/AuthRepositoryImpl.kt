@@ -21,6 +21,8 @@ import javax.inject.Singleton
  * 根据 [DataSourceType] 路由到不同的后端：
  * - [DataSourceType.BACKEND]：走 CorePlus 后端中转，token 由后端管理
  * - [DataSourceType.SCHOOL_DIRECT]：直连学校教务系统，cookie 由学校管理
+ * - [DataSourceType.PUBLIC_POOL]：公共缓存池，**不参与本仓库**（无需登录）；
+ *   四个方法里的对应分支均为不可达的防御性兑底
  *
  * **会话凭据不做任何持久化**，token / Cookie 只写内存单例。
  *
@@ -37,6 +39,8 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun captcha(source: DataSourceType): CaptchaResult = when (source) {
         DataSourceType.BACKEND -> fetchBackendCaptcha()
         DataSourceType.SCHOOL_DIRECT -> fetchSchoolCaptcha()
+        // 池来源全程匿名，不存在登录表单，正常流程不可达；防御性兑底避免调用方误弹验证码
+        DataSourceType.PUBLIC_POOL -> CaptchaResult.Failure(AppError.BadRequest("公共缓存池无需登录"))
     }
 
     /**
@@ -103,6 +107,8 @@ class AuthRepositoryImpl @Inject constructor(
         return when (source) {
             DataSourceType.BACKEND -> loginBackend(credentials)
             DataSourceType.SCHOOL_DIRECT -> loginSchool(credentials)
+            // 同 captcha：池不登录，不可达分支的防御性兑底
+            DataSourceType.PUBLIC_POOL -> AppError.BadRequest("公共缓存池无需登录")
         }
     }
 
@@ -136,6 +142,9 @@ class AuthRepositoryImpl @Inject constructor(
         when (source) {
             DataSourceType.BACKEND -> corePlusApi.clearToken()
             DataSourceType.SCHOOL_DIRECT -> schoolApi.clearSession()
+            // 池没有任何会话凭据可清：不碰 token 也不碰 Cookie，
+            // 避免「选了池导致其他来源被强制重登」的副作用
+            DataSourceType.PUBLIC_POOL -> Unit
         }
     }
 
@@ -143,6 +152,8 @@ class AuthRepositoryImpl @Inject constructor(
         DataSourceType.BACKEND -> corePlusApi.hasToken
         // 学校系统的会话就是 CookieJar 里那份未过期的 Cookie，可以直接查
         DataSourceType.SCHOOL_DIRECT -> schoolApi.hasSession
+        // 池是匿名端点，永远「无需会话」
+        DataSourceType.PUBLIC_POOL -> false
     }
 
     private companion object {

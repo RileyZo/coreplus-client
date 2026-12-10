@@ -1,6 +1,8 @@
 package com.github.riley.coreplus.ui.schedule
 
+import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
@@ -116,6 +118,25 @@ data class ScheduleUiState(
     val loginVisible: Boolean = false,
     val timeTableEditorVisible: Boolean = false,
     val termStartPickerVisible: Boolean = false,
+
+    /**
+     * 显示公共缓存池班级浏览对话框。
+     *
+     * 与 [loginVisible] 互斥：选池源不开登录框（无需登录），而是直接进这里。
+     */
+    val poolPickerVisible: Boolean = false,
+
+    /** 班级列表请求进行中（首次加载与重试都置位）。 */
+    val poolLoading: Boolean = false,
+
+    /** 池内班级摘要，服务端原序；对话框关闭后清空。 */
+    val poolItems: List<PublicClassSummary> = emptyList(),
+
+    /** 列表加载失败时非 null，对话框内展示错误 + 重试；成功后清空。 */
+    val poolError: AppError? = null,
+
+    /** 正在导入的班级键；非 null 期间条目置灰防重复点击。 */
+    val importingKey: String? = null,
 
     /** 非 null 时显示课程详情对话框。 */
     val detailBlock: CourseBlock? = null,

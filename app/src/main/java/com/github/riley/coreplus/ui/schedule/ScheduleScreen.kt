@@ -191,6 +191,19 @@ fun ScheduleScreen(
         )
     }
 
+    if (state.poolPickerVisible) {
+        PublicPoolDialog(
+            loading = state.poolLoading,
+            items = state.poolItems,
+            error = state.poolError,
+            importingKey = state.importingKey,
+            onRetry = viewModel::loadPool,
+            onImport = viewModel::importFromPool,
+            onBack = viewModel::backToDataSourcePicker,
+            onDismissRequest = viewModel::closePoolPicker,
+        )
+    }
+
     if (state.timeTableEditorVisible) {
         TimeTableDialog(onDismissRequest = viewModel::dismissTimeTableEditor)
     }

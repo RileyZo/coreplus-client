@@ -5,6 +5,8 @@ import com.github.riley.coreplus.data.remote.dto.ApiErrorDto
 import com.github.riley.coreplus.data.remote.dto.CaptchaResponseDto
 import com.github.riley.coreplus.data.remote.dto.LoginRequestDto
 import com.github.riley.coreplus.data.remote.dto.LoginResponseDto
+import com.github.riley.coreplus.data.remote.dto.PoolEntryResponseDto
+import com.github.riley.coreplus.data.remote.dto.PoolListResponseDto
 import com.github.riley.coreplus.data.remote.dto.ScheduleResponseDto
 import com.github.riley.coreplus.di.ApplicationJson
 import com.github.riley.coreplus.di.CorePlusHttpClient
@@ -121,6 +123,28 @@ class CorePlusApi @Inject constructor(
     }
 
     /**
+     * `GET /schedule/pool`：公共缓存池班级列表。
+     *
+     * **不带 `Authorization`**，也不检查 [token]：池的存在就是让未登录用户
+     * 也能看课表（API 文档 §1）。池为空也回 200 + 空数组，不是错误。
+     */
+    suspend fun fetchPoolList(): ApiResult<PoolListResponseDto> =
+        execute(PoolListResponseDto.serializer()) { httpClient ->
+            httpClient.get(ApiConfig.poolUrl)
+        }
+
+    /**
+     * `GET /schedule/pool/{key}`：单条缓存课表，同样匿名。
+     *
+     * 失败分支：400 `INVALID_REQUEST`（键格式非法）与 404 `SCHEDULE_NOT_CACHED`
+     * 已在 [httpError] 中映射，后者对应 [AppError.NotCached]，**不触发重登**。
+     */
+    suspend fun fetchPoolEntry(key: String): ApiResult<PoolEntryResponseDto> =
+        execute(PoolEntryResponseDto.serializer()) { httpClient ->
+            httpClient.get(ApiConfig.poolEntryUrl(key))
+        }
+
+    /**
      * 执行一次请求并把结果归一化为 [ApiResult]。
      *
      * 响应体只读取一次（`bodyAsText`），成功与失败分支共用同一份文本，
@@ -188,6 +212,7 @@ class CorePlusApi @Inject constructor(
 
             CODE_RATE_LIMITED -> AppError.RateLimited(retryAfter)
             CODE_UPSTREAM_UNAVAILABLE -> AppError.UpstreamUnavailable(message)
+            CODE_SCHEDULE_NOT_CACHED -> AppError.NotCached(message)
             else -> {
                 if (code != null) Log.w(TAG, "后端返回了契约外的错误码: $code")
                 errorByStatus(status, code, message, retryAfter)
@@ -240,5 +265,8 @@ class CorePlusApi @Inject constructor(
         const val CODE_UPSTREAM_SESSION_LOST = "UPSTREAM_SESSION_LOST"
         const val CODE_RATE_LIMITED = "RATE_LIMITED"
         const val CODE_UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
+
+        /** 公共池 404：未缓存 / 已跨学期作废，不走重登兑底（API 文档 §5 同步要求）。 */
+        const val CODE_SCHEDULE_NOT_CACHED = "SCHEDULE_NOT_CACHED"
     }
 }

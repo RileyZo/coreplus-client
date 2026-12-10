@@ -8,12 +8,14 @@ import com.github.riley.coreplus.di.DefaultDispatcher
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
 import com.github.riley.coreplus.domain.model.Weekday
+import com.github.riley.coreplus.domain.repository.PoolListResult
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CredentialVault
@@ -104,6 +106,15 @@ class ScheduleViewModel @Inject constructor(
          * 默认直连教务系统：中转站尚未实现，且正常情况下用户都会先在对话框里选过一次。
          */
         val pendingDataSource: DataSourceType = DataSourceType.SCHOOL_DIRECT,
+
+        // 公共缓存池浏览：选池源后不走 loginVisible，而是打开这组状态。
+        // 列表数据只在对话框生命周期内存活（关闭即清空），不做持久化：
+        // 池会随他人拉取随时变化，缓存旧列表反而会误导用户
+        val poolPickerVisible: Boolean = false,
+        val poolLoading: Boolean = false,
+        val poolItems: List<PublicClassSummary> = emptyList(),
+        val poolError: AppError? = null,
+        val importingKey: String? = null,
     )
 
     /** 四个仓库汇总后的快照。 */
@@ -244,12 +255,28 @@ class ScheduleViewModel @Inject constructor(
     }
 
     /**
-     * 用户在数据源对话框里选定获取方式，随后进入登录表单。
+     * 用户在数据源对话框里选定获取方式。
      *
-     * 技术设计文档 §1 要求「刷新需重新登录」，因此这里**先丢弃旧 token**再弹登录框，
-     * 哪怕上一个 token 理论上还在有效期内。这样就不存在「用旧 token 直接拉数据」的路径。
+     * 登录类来源（教务系统 / 中转站）：技术设计文档 §1 要求「刷新需重新登录」，
+     * 因此这里**先丢弃旧 token**再弹登录框，哪怕上一个 token 理论上还在有效期内。
+     * 这样就不存在「用旧 token 直接拉数据」的路径。
+     *
+     * 公共缓存池：**不登出、不弹登录框**，直接打开班级浏览并加载列表。
+     * 选池不应该把用户在其他来源已建立的会话弄没（AuthRepository 对 PUBLIC_POOL
+     * 的 logout 虽也是空操作，但这里根本不进入该路径，语义更清楚）。
      */
     fun onDataSourceSelected(source: DataSourceType) {
+        if (source == DataSourceType.PUBLIC_POOL) {
+            interaction.update {
+                it.copy(
+                    pendingDataSource = source,
+                    dataSourcePickerVisible = false,
+                    poolPickerVisible = true,
+                )
+            }
+            loadPool()
+            return
+        }
         authRepository.logout(source)
         interaction.update {
             it.copy(
@@ -325,6 +352,117 @@ class ScheduleViewModel @Inject constructor(
                 onAction = { showTermStartPicker() },
             ),
         )
+    }
+
+    // endregion
+
+    // region 公共缓存池
+
+    /**
+     * 加载（或重试加载）池班级列表。
+     *
+     * 成功后保持服务端原序不重排；失败只记 [Interaction.poolError]，
+     * 错误文案与重试入口都在对话框内展示，不另发 Snackbar（避免对话框遮罩下的 snackbar 双重提示）。
+     */
+    fun loadPool() {
+        if (interaction.value.poolLoading) return
+        viewModelScope.launch {
+            interaction.update { it.copy(poolLoading = true, poolError = null) }
+            when (val result = scheduleRepository.poolSummaries()) {
+                is PoolListResult.Failure -> interaction.update {
+                    it.copy(poolLoading = false, poolError = result.error)
+                }
+                is PoolListResult.Success -> interaction.update {
+                    it.copy(poolLoading = false, poolItems = result.summaries, poolError = null)
+                }
+            }
+        }
+    }
+
+    /**
+     * 点选某个班级导入课表，成功后整体覆盖缓存并关闭对话框。
+     *
+     * `importingKey` 非空期间拒绝重复点击；导入不单独置 `refreshing`：
+     * 反馈发生在对话框内（条目内联进度），主界面的细进度条属于登录拉取路径。
+     */
+    fun importFromPool(key: String) {
+        if (interaction.value.importingKey != null) return
+        viewModelScope.launch {
+            interaction.update { it.copy(importingKey = key) }
+            try {
+                when (val result = scheduleRepository.refreshFromPool(key)) {
+                    is RefreshResult.Failure -> onPoolImportFailed(result.error)
+                    is RefreshResult.Success -> onPoolImportSucceeded(key, result)
+                }
+            } finally {
+                interaction.update { it.copy(importingKey = null) }
+            }
+        }
+    }
+
+    /**
+     * 导入失败：Snackbar 报文案，对话框保留供重选。
+     *
+     * `NotCached` 额外重拉列表：该条目多半已随上一学期作废，列表本身已是旧数据。
+     * 此处**不碰任何会话凭据**，也不引导重登（API 文档 §5）。
+     */
+    private suspend fun onPoolImportFailed(error: AppError) {
+        _messages.send(UiMessage(error.toUserMessage(context)))
+        if (error is AppError.NotCached) loadPool()
+    }
+
+    private suspend fun onPoolImportSucceeded(key: String, result: RefreshResult.Success) {
+        // 班级名取自当前列表条目；拿不到（理论上不会）退化为不带宾语的文案
+        val className = interaction.value.poolItems
+            .firstOrNull { it.key == key }
+            ?.className
+            ?.ifBlank { null }
+            ?: context.getString(R.string.pool_default_class)
+        _messages.send(
+            UiMessage(
+                context.getString(
+                    R.string.notice_pool_imported,
+                    className,
+                    result.schedule.totalWeeks,
+                ),
+            ),
+        )
+        // 与 loadSample 同构：导入新数据后回到「跟随今天」，并收起对话框与列表数据
+        interaction.update {
+            it.copy(
+                poolPickerVisible = false,
+                poolItems = emptyList(),
+                poolError = null,
+                selectedWeek = null,
+                selectedDay = null,
+            )
+        }
+        maybePromptTermStart()
+    }
+
+    /** 池对话框「返回」：收起池相关状态，回到数据源选择。 */
+    fun backToDataSourcePicker() {
+        interaction.update {
+            it.copy(
+                poolPickerVisible = false,
+                poolLoading = false,
+                poolItems = emptyList(),
+                poolError = null,
+                dataSourcePickerVisible = true,
+            )
+        }
+    }
+
+    /** 池对话框「取消」/ 点外部关闭：只收起自己，不重开数据源选择。 */
+    fun closePoolPicker() {
+        interaction.update {
+            it.copy(
+                poolPickerVisible = false,
+                poolLoading = false,
+                poolItems = emptyList(),
+                poolError = null,
+            )
+        }
     }
 
     // endregion
@@ -526,6 +664,11 @@ class ScheduleViewModel @Inject constructor(
             termStartPickerVisible = ui.termStartPickerVisible,
             detailBlock = ui.detailBlock,
             pendingDataSource = ui.pendingDataSource,
+            poolPickerVisible = ui.poolPickerVisible,
+            poolLoading = ui.poolLoading,
+            poolItems = ui.poolItems,
+            poolError = ui.poolError,
+            importingKey = ui.importingKey,
         )
     }
 

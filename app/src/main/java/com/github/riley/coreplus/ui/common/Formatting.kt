@@ -2,6 +2,8 @@ package com.github.riley.coreplus.ui.common
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
@@ -17,7 +19,19 @@ object Formatting {
 
     /** 时刻，如 `08:00`。作息表编辑与课程块时间线都用它。 */
     val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+    /** 带日期的时刻，如 `12月7日 19:46`。公共池「数据更新于」用它。 */
+    val MONTH_DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日 HH:mm")
 }
+
+/**
+ * 把带偏移的时间戳按本机时区格式化为 `12月7日 19:46`。
+ *
+ * 服务端下发的是东八区时刻（如 `2026-12-07T19:46:16.46+08:00`），
+ * 先转到设备时区再格式化，避免用户在非东八区时看到「未来的更新时间」。
+ */
+fun OffsetDateTime.displayLocal(): String =
+    atZoneSameInstant(ZoneId.systemDefault()).format(Formatting.MONTH_DAY_TIME)
 
 /** 格式化为 `2026年8月31日`。 */
 fun LocalDate.display(): String = format(Formatting.FULL_DATE)

@@ -37,8 +37,10 @@ import com.github.riley.coreplus.domain.model.DataSourceType
  * 让用户选择获取方式：
  * - 从教务系统直接获取（需校园网，速度快）
  * - 从中转站获取（不需要校园网，速度慢）
+ * - 从公共缓存池获取（无需登录，浏览并导入同学共享的班级课表）
  *
- * 选择后立即切换到登录表单，并开始请求验证码。
+ * 前两种选择后立即切换到登录表单并开始请求验证码；
+ * 缓存池**不走登录**，由 ViewModel 直接打开班级浏览对话框。
  */
 @Composable
 fun DataSourceSelectionDialog(
@@ -91,6 +93,16 @@ fun DataSourceSelectionDialog(
                             .fillMaxWidth()
                             .weight(1f),
                         onClick = { onSourceSelected(DataSourceType.BACKEND) },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    DataSourceButton(
+                        icon = R.drawable.ic_cloud_share,
+                        title = stringResource(R.string.data_source_pool_title),
+                        description = stringResource(R.string.data_source_pool_desc),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        onClick = { onSourceSelected(DataSourceType.PUBLIC_POOL) },
                     )
                 }
 

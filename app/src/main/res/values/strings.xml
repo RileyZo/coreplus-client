@@ -53,13 +53,14 @@
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>
-    <string name="empty_no_cache_body">请先从教务系统或中转站获取课表</string>
+    <string name="empty_no_cache_body">请从教务系统、中转站或公共缓存池获取课表</string>
     <string name="empty_fetch_schedule">获取课表</string>
     <string name="empty_week_title">这一周没有课</string>
     <string name="empty_week_body">第 %1$d 周没有任何课程安排。</string>
 
     <!-- 刷新与周次提示 -->
     <string name="notice_refresh_success">已更新整学期课表（共 %1$d 周）</string>
+    <string name="notice_pool_imported">已导入%1$s课表（共 %2$d 周）</string>
     <string name="notice_course_deleted">已删除「%1$s」</string>
     <string name="notice_sample_loaded">已载入示例课表</string>
     <string name="notice_term_start_hint">学期开始日期为自动推断（%1$s），点此可修改</string>
@@ -91,11 +92,23 @@
 
     <!-- 数据源选择 -->
     <string name="data_source_title">选择获取方式</string>
-    <string name="data_source_subtitle">请选择课表数据的获取方式，随后将进入登录界面。</string>
+    <string name="data_source_subtitle">不同的来源对网络的要求、获取课表的速度、是否要求登录和时效性不同。</string>
     <string name="data_source_school_title">从教务系统获取课表</string>
     <string name="data_source_school_desc">需要连接校园网，登录信息直接通过校园网提交给学校的教务系统，速度较快。</string>
     <string name="data_source_backend_title">从中转站获取课表</string>
     <string name="data_source_backend_desc">不需要连接校园网，登录信息会在加密后通过中转服务器转发给教务系统，速度较慢。</string>
+    <string name="data_source_pool_title">从公共缓存池获取课表</string>
+    <string name="data_source_pool_desc">无需登录，直接浏览并导入其他人共享的班级课表。可能不是最新课表。</string>
+
+    <!-- 公共课表缓存池 -->
+    <string name="pool_title">公共课表缓存池</string>
+    <string name="pool_subtitle">以下班级的课表由同学拉取后共享，点选即可导入。导入会覆盖本机课表。</string>
+    <string name="pool_loading">正在加载班级列表…</string>
+    <string name="pool_empty">缓存池暂无课表。\n可先登录拉取一次，本学期该班级的课表就会入池。</string>
+    <string name="pool_item_meta">共 %1$d 周 · %2$d 门课</string>
+    <string name="pool_item_updated">更新于 %1$s</string>
+    <string name="pool_importing">正在导入…</string>
+    <string name="pool_default_class">缓存池班级</string>
 
     <!-- 登录 -->
     <string name="login_title">登录教务系统</string>
@@ -146,6 +159,7 @@
     <string name="error_rate_limited">请求过于频繁，请稍后再试</string>
     <string name="error_rate_limited_with_seconds">请求过于频繁，请 %1$d 秒后再试</string>
     <string name="error_upstream_unavailable">学校教务系统暂时不可用，请稍后再试</string>
+    <string name="error_not_cached">该班级课表暂未缓存，可稍后重试或登录自行拉取</string>
     <string name="error_server">服务器错误</string>
     <string name="error_server_with_status">服务器错误（%1$d）</string>
     <string name="error_storage">本地存储写入失败，请检查存储空间</string>

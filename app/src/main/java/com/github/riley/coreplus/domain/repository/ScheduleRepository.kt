@@ -3,6 +3,7 @@ package com.github.riley.coreplus.domain.repository
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
 import kotlinx.coroutines.flow.Flow
 
@@ -38,8 +39,29 @@ interface ScheduleRepository {
      *
      * @param source 数据来源。[DataSourceType.BACKEND] 走后端中转，
      *   [DataSourceType.SCHOOL_DIRECT] 直连学校教务系统。
+     *   [DataSourceType.PUBLIC_POOL] 不走本方法：池导入需先选定班级，请调
+     *   [refreshFromPool]，这里传入它只会得到防御性失败。
      */
     suspend fun refresh(source: DataSourceType): RefreshResult
+
+    /**
+     * 列出公共缓存池中全部班级的摘要（`GET /schedule/pool`，无需鉴权）。
+     *
+     * 服务端保证按学院码 → 专业码 → 班级码升序，客户端按返回原序展示。
+     * 池为空时返回 [PoolListResult.Success] + 空列表（HTTP 200），**不是**错误；
+     * 条目数不设上限假设，列表不分页。
+     */
+    suspend fun poolSummaries(): PoolListResult
+
+    /**
+     * 从公共缓存池导入指定班级的课表并**整体覆盖**缓存（同 [refresh] 的覆盖语义）。
+     *
+     * 全程匿名：不读也不清 token / Cookie，失败时不会触发重新登录
+     * （`SCHEDULE_NOT_CACHED` 的语义是「池里没这份数据」，见 [AppError.NotCached]）。
+     *
+     * @param key 列表端点下发的 8 位班级键，原样传入，不做本地拼接或校验
+     */
+    suspend fun refreshFromPool(key: String): RefreshResult
 
     /** 删除一门课程并**立即覆盖缓存**（技术设计文档 §3：本地编辑直接覆盖，刷新后会丢失）。 */
     suspend fun deleteCourse(course: Course): AppError?
@@ -50,6 +72,16 @@ interface ScheduleRepository {
      * 仅在 debug 构建中暴露入口，见 `data/local/SampleScheduleProvider`。
      */
     suspend fun loadSample(): AppError?
+}
+
+/** [ScheduleRepository.poolSummaries] 的结果。 */
+sealed interface PoolListResult {
+
+    /** 拉取成功，[summaries] 按服务端原序。空池时为空列表。 */
+    data class Success(val summaries: List<PublicClassSummary>) : PoolListResult
+
+    /** 拉取失败（网络 / 后端错误），UI 展示错误并提供重试。 */
+    data class Failure(val error: AppError) : PoolListResult
 }
 
 /** [ScheduleRepository.refresh] 的结果。 */

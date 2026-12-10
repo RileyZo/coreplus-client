@@ -58,6 +58,16 @@ sealed interface AppError {
     data class BadRequest(val serverMessage: String?) : AppError
 
     /**
+     * 公共缓存池中该班级的课表尚未缓存或已随上一学期作废，
+     * 对应 `404 SCHEDULE_NOT_CACHED`。
+     *
+     * 与 401 家族本质不同：这里不是「你未登录」而是「池里没这份数据」，
+     * 因此**故意不进入** [requiresRelogin]（API 文档 §5 明确要求不得触发重登）。
+     * 建议处理：提示「暂无缓存」，可引导登录后自行拉取或稍后重试。
+     */
+    data class NotCached(val serverMessage: String?) : AppError
+
+    /**
      * 触发限流，对应 `429 RATE_LIMITED`。
      *
      * @property retryAfterSeconds 后端 `Retry-After` 响应头给出的等待秒数，缺省时为 null
@@ -85,7 +95,7 @@ sealed interface AppError {
     // endregion
 }
 
-/** 该错误是否意味着「必须重新登录才能继续」。 */
+/** 该错误是否意味着「必须重新登录才能继续」。`NotCached` 不在其列：那是数据不存在，不是会话问题。 */
 val AppError.requiresRelogin: Boolean
     get() = this is AppError.LoginRequired
 

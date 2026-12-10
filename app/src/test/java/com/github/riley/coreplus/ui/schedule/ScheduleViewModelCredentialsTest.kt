@@ -15,6 +15,7 @@ import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CaptchaResult
 import com.github.riley.coreplus.domain.repository.CredentialVault
 import com.github.riley.coreplus.domain.repository.LoginCredentials
+import com.github.riley.coreplus.domain.repository.PoolListResult
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.RememberedLogin
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
@@ -200,6 +201,11 @@ class ScheduleViewModelCredentialsTest {
         override suspend fun cached(): Schedule? = null
         override suspend fun hasCache() = false
         override suspend fun refresh(source: DataSourceType): RefreshResult =
+            RefreshResult.Failure(AppError.Unreachable)
+
+        // 本测试只跑凭据相关路径，不碰公共池；给中性空实现
+        override suspend fun poolSummaries(): PoolListResult = PoolListResult.Success(emptyList())
+        override suspend fun refreshFromPool(key: String): RefreshResult =
             RefreshResult.Failure(AppError.Unreachable)
 
         override suspend fun deleteCourse(course: Course) = null

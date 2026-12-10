@@ -5,6 +5,7 @@ import com.github.riley.coreplus.data.local.ScheduleCacheDataSource
 import com.github.riley.coreplus.data.remote.ApiResult
 import com.github.riley.coreplus.data.remote.CorePlusApi
 import com.github.riley.coreplus.data.remote.dto.toSchedule
+import com.github.riley.coreplus.data.remote.dto.toSummary
 import com.github.riley.coreplus.data.school.SchoolApi
 import com.github.riley.coreplus.data.school.ScheduleHtmlParser
 import com.github.riley.coreplus.domain.error.AppError
@@ -12,6 +13,7 @@ import com.github.riley.coreplus.domain.error.requiresRelogin
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Schedule
+import com.github.riley.coreplus.domain.repository.PoolListResult
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import kotlinx.coroutines.flow.Flow
@@ -37,7 +39,9 @@ import javax.inject.Singleton
  * **写失败即视为操作失败**：磁盘写入出错时**不更新**内存镜像，
  * 保证「界面显示的」与「已持久化的」始终一致，不会出现重启后数据凭空消失的错觉。
  *
- * **双数据源**：根据 [DataSourceType] 路由到 CorePlus 后端或学校教务系统直连。
+ * **三条数据源路由**：根据 [DataSourceType] 路由到 CorePlus 后端或学校教务系统直连；
+ * 公共缓存池（[DataSourceType.PUBLIC_POOL]）不走 [refresh]，而是先 [poolSummaries]
+ * 列班级、再 [refreshFromPool] 按班级键导入，全程匿名、不碰任何会话凭据。
  */
 @Singleton
 class ScheduleRepositoryImpl @Inject constructor(
@@ -68,8 +72,42 @@ class ScheduleRepositoryImpl @Inject constructor(
         return when (source) {
             DataSourceType.BACKEND -> refreshFromBackend()
             DataSourceType.SCHOOL_DIRECT -> refreshFromSchool()
+            // 池来源需先选定班级，走 refreshFromPool；UI 层不会把 PUBLIC_POOL 递到这里
+            DataSourceType.PUBLIC_POOL -> RefreshResult.Failure(
+                AppError.BadRequest("公共缓存池请按班级导入，应调用 refreshFromPool"),
+            )
         }
     }
+
+    /**
+     * 公共池列表：失败归一化为 [PoolListResult.Failure]，成功保持服务端原序。
+     *
+     * 不过滤 [com.github.riley.coreplus.domain.model.PublicClassSummary.key] 为空的脏条目：
+     * 后端契约保证下发定宽 8 位键，真出了脏数据点进去会得到 400/404，
+     * UI 已能展示错误并留在列表，比静默丢条目更容易暴露后端问题。
+     */
+    override suspend fun poolSummaries(): PoolListResult =
+        when (val result = corePlusApi.fetchPoolList()) {
+            is ApiResult.Error -> PoolListResult.Failure(result.error)
+            is ApiResult.Success -> PoolListResult.Success(
+                // 服务端不分页也不假设上限，客户端同样不截断
+                result.data.items.map { it.toSummary() },
+            )
+        }
+
+    /**
+     * 按班级键导入池课表。
+     *
+     * 正文结构与 `GET /schedule` 完全一致，复用同一份 [toSchedule] 映射与
+     * [persistFetched] 覆盖链路，因此缓存形状与另两条来源逐字节相同。
+     * 失败时**不清任何凭据**：`SCHEDULE_NOT_CACHED` 是「池里没这份数据」，
+     * 与 token / Cookie 无关（API 文档 §5 明确要求不得触发重登）。
+     */
+    override suspend fun refreshFromPool(key: String): RefreshResult =
+        when (val result = corePlusApi.fetchPoolEntry(key)) {
+            is ApiResult.Error -> RefreshResult.Failure(result.error)
+            is ApiResult.Success -> persistFetched(result.data.toSchedule())
+        }
 
     /**
      * 从后端拉取课表。
