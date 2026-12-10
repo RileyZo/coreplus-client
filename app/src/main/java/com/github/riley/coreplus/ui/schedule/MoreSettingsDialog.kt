@@ -1,13 +1,16 @@
 package com.github.riley.coreplus.ui.schedule
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -151,10 +154,11 @@ fun MoreSettingsDialog(
                     Switch(checked = rememberLogin, onCheckedChange = { onToggleRememberLogin() })
                 }
 
-                // 清除只删凭据、不改开关：是否继续记住留给用户
-                Button(
+                // 清除登录凭据按钮
+                TextButton(
                     onClick = onClearRememberedLogin,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.wrapContentWidth(),
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     Text(stringResource(R.string.settings_clear_credentials))
                 }

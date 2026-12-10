@@ -73,6 +73,7 @@ fun ScheduleTopBar(
     var menuExpanded by remember { mutableStateOf(false) }
     var weekDialogVisible by remember { mutableStateOf(false) }
     var moreSettingsVisible by remember { mutableStateOf(false) }
+    var aboutSoftwareVisible by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TopAppBar(
@@ -154,7 +155,7 @@ fun ScheduleTopBar(
                         )
                     }
 
-                    // 菜单固定以「更多设置」收尾：不常碰的展示偏好都收到那个对话框里去了
+                    // 更多设置
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.schedule_more_settings)) },
@@ -165,6 +166,19 @@ fun ScheduleTopBar(
                             menuExpanded = false
                             moreSettingsVisible = true
                         },
+                    )
+
+                    // 关于软件
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_about_software)) },
+                        leadingIcon = {
+                            Icon(painterResource(R.drawable.ic_infomation), contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            aboutSoftwareVisible = true
+                        }
                     )
                 }
             },
@@ -181,6 +195,12 @@ fun ScheduleTopBar(
             onToggleRememberLogin = onToggleRememberLogin,
             onClearRememberedLogin = onClearRememberedLogin,
             onDismissRequest = { moreSettingsVisible = false },
+        )
+    }
+
+    if (aboutSoftwareVisible) {
+        AboutSoftwareDialog(
+            onDismissRequest = { aboutSoftwareVisible = false}
         )
     }
 

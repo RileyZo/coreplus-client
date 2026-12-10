@@ -28,6 +28,7 @@
     <string name="schedule_show_weekend">显示周末</string>
     <string name="schedule_staggered_times">错峰时间</string>
     <string name="schedule_more_settings">更多设置</string>
+    <string name="schedule_about_software">关于软件</string>
 
     <!-- 更多设置 -->
     <string name="settings_show_weekend_desc">关掉后课表只显示周一至周五</string>
@@ -36,6 +37,18 @@
     <string name="settings_remember_credentials">记住账号和密码到本地</string>
     <string name="settings_remember_credentials_desc">登录成功后用系统硬件密钥加密存在本机，下次打开登录界面自动填写。</string>
     <string name="settings_clear_credentials">清除已保存的凭据</string>
+
+    <!-- 关于软件 -->
+    <string name="about_software_name">Core++</string>
+    <string name="about_version_code">构建号：%1$d</string>
+    <string name="about_version_name">版本号：%1$s</string>
+    <string name="about_project_address">项目地址</string>
+    <string name="about_frontend">前端：</string>
+    <string name="about_frontend_address">https://github.com/RileyZo/coreplus-client</string>
+    <string name="about_backend">后端：</string>
+    <string name="about_backend_address">https://github.com/RileyZo/coreplus-server</string>
+    <string name="about_icp_filing_number">湘ICP备2026060402号-1A</string>
+    <string name="about_filing_link">https://beian.miit.gov.cn</string>
 
     <!-- 空状态 -->
     <string name="empty_no_cache_title">还没有课表</string>
