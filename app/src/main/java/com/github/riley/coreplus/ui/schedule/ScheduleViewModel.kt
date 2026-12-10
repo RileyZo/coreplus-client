@@ -13,6 +13,7 @@ import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
 import com.github.riley.coreplus.domain.model.TimeTableSeason
+import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CredentialVault
@@ -20,6 +21,7 @@ import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.domain.schedule.DaySelection
 import com.github.riley.coreplus.domain.schedule.ScheduleGridBuilder
 import com.github.riley.coreplus.domain.schedule.TimeRulerBuilder
 import com.github.riley.coreplus.domain.term.TermStartInference
@@ -86,6 +88,8 @@ class ScheduleViewModel @Inject constructor(
     private data class Interaction(
         /** null 表示「跟随今天」，即自动定位到本周（技术设计文档 §6.3）。 */
         val selectedWeek: Int? = null,
+        /** 列表布局看的是星期几；null 同样表示「跟随今天」（§6.1）。 */
+        val selectedDay: Weekday? = null,
         val refreshing: Boolean = false,
         /** 数据源选择对话框：点「刷新课表」与无缓存首屏都会打开它。 */
         val dataSourcePickerVisible: Boolean = false,
@@ -192,6 +196,32 @@ class ScheduleViewModel @Inject constructor(
         val state = uiState.value
         val target = state.selectedWeek + 1
         if (target <= state.weekUpperBound) selectWeek(target)
+    }
+
+    // endregion
+
+    // region 星期切换（列表布局）
+
+    /** 选中某个星期（列表布局顶栏下方那一行的下拉菜单）。 */
+    fun selectDay(day: Weekday) {
+        interaction.update { it.copy(selectedDay = day) }
+    }
+
+    /** 列表布局：切到上一天，到顶后绕到最后一天。 */
+    fun previousDay() = shiftDay(-1)
+
+    /** 列表布局：切到下一天，到底后绕回第一天。 */
+    fun nextDay() = shiftDay(1)
+
+    /**
+     * 在当前可见星期里平移一天。
+     *
+     * 基于已经裁剪过的 [ScheduleUiState.selectedDay] 再算一次环绕，因此关掉「显示周末」
+     * 后周六周日会被跳过，不会出现表格藏起周末、列表却能翻到周末的分裂。
+     */
+    private fun shiftDay(delta: Int) {
+        val state = uiState.value
+        selectDay(DaySelection.offset(state.selectedDay, delta, state.visibleDays))
     }
 
     // endregion
@@ -427,7 +457,12 @@ class ScheduleViewModel @Inject constructor(
                 return@launch
             }
             interaction.update {
-                it.copy(loginVisible = false, dataSourcePickerVisible = false, selectedWeek = null)
+                it.copy(
+                    loginVisible = false,
+                    dataSourcePickerVisible = false,
+                    selectedWeek = null,
+                    selectedDay = null,
+                )
             }
             _messages.send(UiMessage(context.getString(R.string.notice_sample_loaded)))
             maybePromptTermStart()
@@ -457,6 +492,11 @@ class ScheduleViewModel @Inject constructor(
 
         val selectedWeek = (ui.selectedWeek ?: currentWeek ?: 1).coerceIn(1, upperBound)
 
+        // 星期与周次同构：今天不在可见范围（关掉周末后的周六）时退到最近的一个可见日
+        val visibleDays = Weekday.visible(snapshot.showWeekend)
+        val todayWeekday = Weekday.fromValue(today.dayOfWeek.value) ?: Weekday.MONDAY
+        val selectedDay = DaySelection.resolve(ui.selectedDay, todayWeekday, visibleDays)
+
         // 选中周超出缓存时（考试周、放假期）拿到 null，渲染成空表格：
         // 这正是诚实的结果——这一周确实没课，不应该退回上一周有课的数据冒充当前周
         val displayed = schedule?.week(selectedWeek)
@@ -466,6 +506,7 @@ class ScheduleViewModel @Inject constructor(
             schedule = schedule,
             weekUpperBound = upperBound,
             selectedWeek = selectedWeek,
+            selectedDay = selectedDay,
             displayedWeek = displayed?.weekNumber,
             currentWeek = currentWeek,
             termStartDate = termStart,

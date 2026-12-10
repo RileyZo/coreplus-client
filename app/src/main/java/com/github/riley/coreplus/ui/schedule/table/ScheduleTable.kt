@@ -39,6 +39,13 @@ import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import com.github.riley.coreplus.ui.common.display
+import com.github.riley.coreplus.ui.schedule.BreakItem
+import com.github.riley.coreplus.ui.schedule.breakIndicesOf
+import com.github.riley.coreplus.ui.schedule.breakYPx
+import com.github.riley.coreplus.ui.schedule.contentHeightPx
+import com.github.riley.coreplus.ui.schedule.fixedBreaks
+import com.github.riley.coreplus.ui.schedule.sectionYsPx
+import com.github.riley.coreplus.ui.schedule.spanHeightPx
 import com.github.riley.coreplus.ui.theme.alertColor
 import java.time.LocalDate
 
@@ -51,6 +58,9 @@ import java.time.LocalDate
  * - 行头：小节号 + 开始时间 + 结束时间
  * - 表体：每个小节渲染一个占位卡片（灰色无课，有色有课）
  * - 午休/晚休提示：插入在时间间隙处
+ *
+ * 行几何（休息条位置、每行 y 偏移、跨行块高度）与列表布局共用
+ * `ui/schedule/ScheduleRows.kt`，两种布局因此不可能长出两套对齐规则。
  *
  * @param grid 已算好时间与连课合并的表格数据
  * @param ruler 已展开好的时间轴小节（含错峰平移与标记）。时间轴与表体定位**共用这一份**，
@@ -74,9 +84,7 @@ fun ScheduleTable(
     onOpenTimeTable: () -> Unit = {},
     onBlockClick: (CourseBlock) -> Unit = {},
 ) {
-    val days = remember(showWeekend) {
-        Weekday.entries.filter { showWeekend || (it.value <= Weekday.FRIDAY.value) }
-    }
+    val days = remember(showWeekend) { Weekday.visible(showWeekend) }
     val verticalScrollState = rememberScrollState()
 
     // 固定的午休和晚休位置：午休在2-2和3-1之间，晚休在4-2和5-1之间
@@ -150,36 +158,6 @@ fun ScheduleTable(
             )
         }
     }
-}
-
-/**
- * 休息时间项。
- */
-private data class BreakItem(
-    val index: Int, // 在哪个小节之后插入
-    val label: String, // 显示文本，如"午休"
-)
-
-/**
- * 固定的午休和晚休位置。
- *
- * 午休位于第2-2小节之后（即第2大节和第3大节之间）
- * 晚休位于第4-2小节之后（即第4大节和第5大节之间）
- */
-private fun fixedBreaks(sections: List<RulerSection>): List<BreakItem> {
-    val breaks = mutableListOf<BreakItem>()
-
-    // 查找 2-2 小节的位置
-    sections.forEachIndexed { index, section ->
-        if (section.bigSectionIndex == 2 && section.sectionIndex == 2) {
-            breaks.add(BreakItem(index, "午休"))
-        }
-        if (section.bigSectionIndex == 4 && section.sectionIndex == 2) {
-            breaks.add(BreakItem(index, "晚休"))
-        }
-    }
-
-    return breaks
 }
 
 /**
@@ -263,23 +241,12 @@ private fun TimeRuler(
     val labelStyle = MaterialTheme.typography.labelSmall
     val breakStyle = MaterialTheme.typography.labelSmall
 
-    // 计算每个小节在 Y 轴上的位置（考虑休息项的高度）
+    // 每个小节在纵轴上的起始位置（已把前面的休息条高度累加进去）
     val density = LocalDensity.current
-    val sectionYPositions = remember(sections, breakItems, rowHeight, breakHeight) {
+    val breakIndices = remember(breakItems) { breakIndicesOf(breakItems) }
+    val sectionYPositions = remember(sections, breakIndices, rowHeight, breakHeight) {
         with(density) {
-            val positions = IntArray(sections.size)
-            var currentY = 0
-            val breakIndices = breakItems.map { it.index }.toSet()
-
-            for (i in sections.indices) {
-                positions[i] = currentY
-                currentY += rowHeight.toPx().toInt()
-                // 如果当前位置后有休息项，加上休息项高度
-                if (i in breakIndices) {
-                    currentY += breakHeight.toPx().toInt()
-                }
-            }
-            positions
+            sectionYsPx(sections.size, breakIndices, rowHeight.roundToPx(), breakHeight.roundToPx())
         }
     }
 
@@ -336,17 +303,7 @@ private fun TimeRuler(
             placed += measurable.layoutId to measurable.measure(loose)
         }
 
-        // 计算总高度
-        var calculatedHeight = 0
-        val breakIndices = breakItems.map { it.index }.toSet()
-        for (i in sections.indices) {
-            calculatedHeight += rowHeightPx
-            if (i in breakIndices) {
-                calculatedHeight += breakHeightPx
-            }
-        }
-
-        layout(width, calculatedHeight) {
+        layout(width, contentHeightPx(sections.size, breakIndices, rowHeightPx, breakHeightPx)) {
             placed.forEach { (layoutId, placeable) ->
                 val x = (width - placeable.width) / 2
                 when (val item = layoutId) {
@@ -355,15 +312,8 @@ private fun TimeRuler(
                         placeable.placeRelative(x, y + (rowHeightPx - placeable.height) / 2)
                     }
                     is RulerItem.Break -> {
-                        // 计算休息项的 Y 位置
-                        var y = 0
-                        for (i in 0..item.index) {
-                            y += rowHeightPx
-                            if (i in breakIndices && i < item.index) {
-                                y += breakHeightPx
-                            }
-                        }
-                        placeable.placeRelative(x, y)
+                        // 休息条贴着它那一行的下方
+                        placeable.placeRelative(x, breakYPx(sectionYPositions, item.index, rowHeightPx))
                     }
                     null -> Unit
                 }
@@ -391,23 +341,11 @@ private fun GridBody(
     modifier: Modifier = Modifier,
     onBlockClick: (CourseBlock) -> Unit,
 ) {
-    val breakIndices = remember(breakItems) { breakItems.map { it.index }.toSet() }
-
-    // 计算每个小节在 Y 轴上的位置（考虑休息项的高度）
     val density = LocalDensity.current
-    val sectionYPositions = remember(sections, breakItems, rowHeight, breakHeight) {
+    val breakIndices = remember(breakItems) { breakIndicesOf(breakItems) }
+    val sectionYPositions = remember(sections, breakIndices, rowHeight, breakHeight) {
         with(density) {
-            val positions = IntArray(sections.size)
-            var currentY = 0
-
-            for (i in sections.indices) {
-                positions[i] = currentY
-                currentY += rowHeight.toPx().toInt()
-                if (i in breakIndices) {
-                    currentY += breakHeight.toPx().toInt()
-                }
-            }
-            positions
+            sectionYsPx(sections.size, breakIndices, rowHeight.roundToPx(), breakHeight.roundToPx())
         }
     }
 
@@ -499,13 +437,14 @@ private fun GridBody(
             val layoutId = measurable.layoutId
             when (layoutId) {
                 is Placement -> {
-                    // 计算卡片高度：跨度 × 行高 + 中间休息项高度
-                    val breakCount = countBreaksInRange(
+                    // 卡片高度：覆盖行数 × 行高 + 中间夹着的休息条高度
+                    val height = spanHeightPx(
                         layoutId.sectionIndex,
-                        layoutId.span,
+                        layoutId.sectionIndex + layoutId.span - 1,
                         breakIndices,
+                        rowHeightPx,
+                        breakHeightPx,
                     )
-                    val height = layoutId.span * rowHeightPx + breakCount * breakHeightPx
                     placed += layoutId to measurable.measure(
                         Constraints.fixed(columnWidth, height),
                     )
@@ -519,16 +458,7 @@ private fun GridBody(
             }
         }
 
-        // 计算总高度
-        var calculatedHeight = 0
-        for (i in sections.indices) {
-            calculatedHeight += rowHeightPx
-            if (i in breakIndices) {
-                calculatedHeight += breakHeightPx
-            }
-        }
-
-        layout(width, calculatedHeight) {
+        layout(width, contentHeightPx(sections.size, breakIndices, rowHeightPx, breakHeightPx)) {
             placed.forEach { (layoutId, placeable) ->
                 when (layoutId) {
                     is Placement -> {
@@ -536,14 +466,10 @@ private fun GridBody(
                         placeable.placeRelative(columnWidth * layoutId.dayIndex, y)
                     }
                     is BreakPlacement -> {
-                        var y = 0
-                        for (i in 0..layoutId.afterSectionIndex) {
-                            y += rowHeightPx
-                            if (i in breakIndices && i < layoutId.afterSectionIndex) {
-                                y += breakHeightPx
-                            }
-                        }
-                        placeable.placeRelative(0, y)
+                        placeable.placeRelative(
+                            0,
+                            breakYPx(sectionYPositions, layoutId.afterSectionIndex, rowHeightPx),
+                        )
                     }
                     null -> Unit
                 }
@@ -575,21 +501,6 @@ private fun findBigSectionStartIndex(
     return sections.indexOfFirst {
         it.bigSectionIndex == bigSectionIndex && it.sectionIndex == 1
     }
-}
-
-/**
- * 计算从 startIndex 开始、跨度为 span 的范围内包含的休息项数量。
- */
-private fun countBreaksInRange(
-    startIndex: Int,
-    span: Int,
-    breakIndices: Set<Int>,
-): Int {
-    var count = 0
-    for (i in startIndex until startIndex + span - 1) {
-        if (i in breakIndices) count++
-    }
-    return count
 }
 
 /**

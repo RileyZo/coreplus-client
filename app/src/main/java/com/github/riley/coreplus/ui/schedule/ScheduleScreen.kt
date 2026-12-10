@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,8 +36,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.riley.coreplus.BuildConfig
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.ScheduleLayout
+import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.ui.common.UiMessage
+import com.github.riley.coreplus.ui.schedule.list.ScheduleDayBar
+import com.github.riley.coreplus.ui.schedule.list.ScheduleList
 import com.github.riley.coreplus.ui.login.DataSourceSelectionDialog
 import com.github.riley.coreplus.ui.login.LoginDialog
 import com.github.riley.coreplus.ui.login.LoginViewModel
@@ -55,8 +57,10 @@ import kotlinx.coroutines.launch
  *
  * ## 布局分支（技术设计文档 §6.1）
  *
- * 表格与列表**共享同一个 UiState**，靠 [ScheduleUiState.layout] 选择渲染分支。
- * 列表尚未实现，走 [ListPlaceholder]；这就是文档要求「先实现表格，列表预留抽象」的落地方式。
+ * 表格与列表**共享同一个 UiState**，靠 [ScheduleUiState.layout] 选择渲染分支：
+ * [TableContent] 画「星期 × 小节」的网格，[ListContent] 只看一天。
+ * 两个分支都不自己做计算：时间、连课合并、可见星期、当前看的是哪一天全部来自
+ * ViewModel 派生好的字段，因此切换布局不会改变任何数据口径。
  *
  * ## 提示走 Channel 而非状态
  *
@@ -72,6 +76,9 @@ import kotlinx.coroutines.launch
  *
  * 上一周 / 下一周通过课表主体（[TableContent]）上的**左右滑动**触发，
  * 不再依赖顶部按钮或选择器内的导航箭头。
+ *
+ * 列表布局用同一个手势（[swipeToSwitchPage]），但翻的是**星期**而不是周次：
+ * 列表一次只画一天，星期才是它自己的那一根轴；周次仍然靠顶栏的周次选择器。
  */
 @Composable
 fun ScheduleScreen(
@@ -136,7 +143,16 @@ fun ScheduleScreen(
             when {
                 state.initializing -> CenteredProgress()
                 !state.hasCache -> NoCacheState(onFetchSchedule = viewModel::requestRefresh)
-                state.layout == ScheduleLayout.LIST -> ListPlaceholder()
+                state.layout == ScheduleLayout.LIST -> ListContent(
+                    state = state,
+                    weekStartDate = weekStartDate,
+                    today = today,
+                    onBlockClick = viewModel::showCourseDetail,
+                    onOpenTimeTable = viewModel::showTimeTableEditor,
+                    onSelectDay = viewModel::selectDay,
+                    onPreviousDay = viewModel::previousDay,
+                    onNextDay = viewModel::nextDay,
+                )
                 else -> TableContent(
                     state = state,
                     weekStartDate = weekStartDate,
@@ -214,6 +230,7 @@ fun ScheduleScreen(
  * 空表格比一片空白更能说明「数据没问题，这周真的没课」。
  *
  * 表格主体通过左右滑动触发周次切换（上一周 / 下一周），滑动阈值约为 80dp。
+ * 走到缓存之外的考试周时同样画空网格 + 居中说明，与列表布局的口径一致。
  */
 @Composable
 private fun TableContent(
@@ -232,29 +249,15 @@ private fun TableContent(
         return
     }
 
-    val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { SWIPE_THRESHOLD_DP.toPx() }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(canGoPrevious, canGoNext, swipeThresholdPx) {
-                var totalDrag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDrag = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
-                        totalDrag += amount
-                    },
-                    onDragEnd = {
-                        if (totalDrag > swipeThresholdPx && canGoPrevious) {
-                            onPreviousWeek()
-                        } else if (totalDrag < -swipeThresholdPx && canGoNext) {
-                            onNextWeek()
-                        }
-                    },
-                )
-            },
+            .swipeToSwitchPage(
+                canGoPrevious = canGoPrevious,
+                canGoNext = canGoNext,
+                onPrevious = onPreviousWeek,
+                onNext = onNextWeek,
+            ),
     ) {
         ScheduleTable(
             grid = grid,
@@ -271,25 +274,136 @@ private fun TableContent(
         // 缓存只覆盖教学周且每周都有记录，所以空白网格只有两种可能：
         // 这一周真的没课，或已走到缓存之外的考试周 —— 两者都是「没课」，不需要区别对待
         if (grid.isEmpty) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 32.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-                tonalElevation = 2.dp,
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_week_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                )
+            EmptyWeekHint()
+        }
+    }
+}
+
+/**
+ * 列表分支：顶栏下方一行「日期 + 星期」，下面是一天的节次卡片。
+ *
+ * 只看一天，因此需要 [ScheduleDayBar] 提供星期入口；作息表入口也收在那一行里
+ * （表格把它长在行头左上角，列表没有那个位置）。
+ *
+ * 左右滑动翻的是**星期**，而且**首尾循环**（[ScheduleViewModel.nextDay]），
+ * 所以上下界恒为 true；这一周没课时同样叠一条居中说明。
+ */
+@Composable
+private fun ListContent(
+    state: ScheduleUiState,
+    weekStartDate: LocalDate?,
+    today: LocalDate,
+    onBlockClick: (CourseBlock) -> Unit,
+    onOpenTimeTable: () -> Unit,
+    onSelectDay: (Weekday) -> Unit,
+    onPreviousDay: () -> Unit,
+    onNextDay: () -> Unit,
+) {
+    val grid = state.grid ?: run {
+        CenteredProgress()
+        return
+    }
+
+    val day = state.selectedDay
+    // 那一天在这一周里是几号；所显示的周不在缓存里时没有日期可标
+    val dayDate = weekStartDate?.plusDays((day.value - 1).toLong())
+    // 所显示那一周里「今天」是星期几：翻到别的周就没有今天可标，
+    // 「今天」标签与下拉里的主色项会一起消失，不会把上周的周三当成今天
+    val todayInWeek = weekStartDate?.let { start ->
+        Weekday.entries.firstOrNull { start.plusDays((it.value - 1).toLong()) == today }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScheduleDayBar(
+            day = day,
+            visibleDays = state.visibleDays,
+            date = dayDate,
+            todayInWeek = todayInWeek,
+            seasonLabel = state.season.label,
+            onSelectDay = onSelectDay,
+            onOpenTimeTable = onOpenTimeTable,
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .swipeToSwitchPage(
+                    canGoPrevious = true,
+                    canGoNext = true,
+                    onPrevious = onPreviousDay,
+                    onNext = onNextDay,
+                ),
+        ) {
+            ScheduleList(
+                grid = grid,
+                ruler = state.ruler,
+                day = day,
+                modifier = Modifier.fillMaxSize(),
+                onBlockClick = onBlockClick,
+            )
+
+            if (grid.isEmpty) {
+                EmptyWeekHint()
             }
         }
     }
 }
+
+/**
+ * 「这一周没有课」的居中说明，表格与列表共用。
+ *
+ * 半透明的卡片浮在空网格 / 空卡片上面：底下的节次轴照常可见，
+ * 用户能直接确认「作息表没问题，这周真的没课」。
+ */
+@Composable
+private fun EmptyWeekHint() {
+    Surface(
+        modifier = Modifier.padding(horizontal = 32.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+        tonalElevation = 2.dp,
+    ) {
+        Text(
+            text = stringResource(R.string.empty_week_title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+        )
+    }
+}
+
+/**
+ * 课表主体上的「左右滑动」手势：滑过阈值就触发对应方向的回调。
+ *
+ * 表格用它翻周、列表用它翻天，阈值与累计口径只有一份实现。
+ * 两个开关作为 `pointerInput` 的 key：它们变了就要重启识别器，否则识别器里
+ * 捕获的是第一次组合时的布尔值，翻到边界后按钮会静默失效。
+ */
+private fun Modifier.swipeToSwitchPage(
+    canGoPrevious: Boolean,
+    canGoNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+): Modifier =
+    pointerInput(canGoPrevious, canGoNext) {
+        val thresholdPx = with(density) { SWIPE_THRESHOLD_DP.toPx() }
+        var totalDrag = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { totalDrag = 0f },
+            onHorizontalDrag = { change, amount ->
+                change.consume()
+                totalDrag += amount
+            },
+            onDragEnd = {
+                if (totalDrag > thresholdPx && canGoPrevious) {
+                    onPrevious()
+                } else if (totalDrag < -thresholdPx && canGoNext) {
+                    onNext()
+                }
+            },
+        )
+    }
 
 /**
  * 无缓存时的引导态（技术设计文档 §3：缓存存在性决定首屏）。
@@ -321,19 +435,6 @@ private fun NoCacheState(onFetchSchedule: () -> Unit) {
         Button(onClick = onFetchSchedule) {
             Text(stringResource(R.string.empty_fetch_schedule))
         }
-    }
-}
-
-/** 列表布局的占位（技术设计文档 §6.1：先实现表格，列表预留抽象）。 */
-@Composable
-private fun ListPlaceholder() {
-    Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text = stringResource(R.string.schedule_list_placeholder),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

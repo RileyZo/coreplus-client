@@ -5,6 +5,7 @@ import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableSeason
+import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
@@ -42,6 +43,14 @@ data class ScheduleUiState(
     val selectedWeek: Int = 1,
 
     /**
+     * 列表布局当前显示的是星期几，已裁剪到 [visibleDays]。
+     *
+     * 与 [selectedWeek] 同构：用户没选过就是今天。表格布局不需要它（七天同屏），
+     * 因此这个字段只在 [layout] 为 [ScheduleLayout.LIST] 时参与渲染。
+     */
+    val selectedDay: Weekday = Weekday.MONDAY,
+
+    /**
      * 实际渲染的是哪一周，用于给表头推算那一周的星期一。
      *
      * null 有两种，都该渲染成空表格：尚无缓存（此时页面走引导态），
@@ -64,7 +73,7 @@ data class ScheduleUiState(
     /** 当前选中的作息表季节。 */
     val season: TimeTableSeason = TimeTableSeason.SUMMER,
 
-    /** 布局方式。当前只实现了 [ScheduleLayout.TABLE]。 */
+    /** 布局方式：表格或列表，两者共用本状态。 */
     val layout: ScheduleLayout = ScheduleLayout.TABLE,
 
     /** 是否在课表中显示周末两列（周六、周日）。 */
@@ -117,6 +126,14 @@ data class ScheduleUiState(
 
     /** 是否已有缓存，决定首屏显示引导态还是课表（技术设计文档 §5）。 */
     val hasCache: Boolean get() = schedule != null
+
+    /**
+     * 课表上可见的星期（受 [showWeekend] 控制）。
+     *
+     * 表格的列数、列表的星期下拉、「切到下一天」的环绕范围都读这里，
+     * 规则只有 [Weekday.visible] 一份。
+     */
+    val visibleDays: List<Weekday> get() = Weekday.visible(showWeekend)
 
     val canGoPrevious: Boolean get() = selectedWeek > 1
 

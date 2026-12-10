@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +22,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,7 +104,11 @@ fun ScheduleTopBar(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.schedule_refresh)) },
                         leadingIcon = {
-                            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null)
+                            Icon(
+                                painter = painterResource(R.drawable.ic_refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
                         },
                         onClick = {
                             menuExpanded = false
@@ -109,10 +117,25 @@ fun ScheduleTopBar(
                     )
                     HorizontalDivider()
 
-                    // 布局切换（§6.1）。列表尚未实现，选中后主区显示占位提示
+                    // 布局切换（§6.1）：两种布局共用同一份 UiState，只换主区的渲染分支
                     ScheduleLayout.entries.forEach { layout ->
                         DropdownMenuItem(
-                            text = { Text(layout.label) },
+                            text = { Text(
+                                text = layout.label,
+                                color = if (state.layout == layout) MaterialTheme.colorScheme.primary
+                                else
+                                    Color.Unspecified) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(layout.iconRid),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (state.layout == layout)
+                                        MaterialTheme.colorScheme.primary
+                                    else
+                                        LocalContentColor.current
+                                )
+                            },
                             trailingIcon = {
                                 if (state.layout == layout) {
                                     Icon(
@@ -138,9 +161,44 @@ fun ScheduleTopBar(
                             Checkbox(
                                 checked = state.staggeredTimes,
                                 onCheckedChange = null,
+                                modifier = Modifier.size(16.dp)
                             )
                         },
                         onClick = onToggleStaggeredTimes,
+                    )
+
+                    // 更多设置
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_more_settings)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            moreSettingsVisible = true
+                        },
+                    )
+
+                    // 关于软件
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_about_software)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_infomation),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            aboutSoftwareVisible = true
+                        }
                     )
 
                     // 开发期后门：后端未就绪时用它验证表格渲染。release 构建不出现
@@ -154,32 +212,6 @@ fun ScheduleTopBar(
                             },
                         )
                     }
-
-                    // 更多设置
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.schedule_more_settings)) },
-                        leadingIcon = {
-                            Icon(painterResource(R.drawable.ic_settings), contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            moreSettingsVisible = true
-                        },
-                    )
-
-                    // 关于软件
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.schedule_about_software)) },
-                        leadingIcon = {
-                            Icon(painterResource(R.drawable.ic_infomation), contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            aboutSoftwareVisible = true
-                        }
-                    )
                 }
             },
         )

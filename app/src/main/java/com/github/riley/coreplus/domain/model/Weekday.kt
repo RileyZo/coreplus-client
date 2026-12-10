@@ -29,5 +29,14 @@ enum class Weekday(val value: Int, val label: String, val shortLabel: String) {
          * 按序号查找星期，序号超出 1..7 时返回 null。
          */
         fun fromValue(value: Int): Weekday? = entries.firstOrNull { it.value == value }
+
+        /**
+         * 「显示周末」开关对应的可见星期，顺序恒为周一起，**恒非空**。
+         *
+         * 表格的列数、列表的星期选择器、以及「切到下一天」的环绕范围都读这里：
+         * 三处共用一份规则，才不会出现在表格藏起周末、列表却能滑到周日的分裂。
+         */
+        fun visible(showWeekend: Boolean): List<Weekday> =
+            entries.filter { showWeekend || it.value <= FRIDAY.value }
     }
 }

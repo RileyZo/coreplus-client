@@ -24,8 +24,9 @@
     <string name="schedule_time_table">作息时间表</string>
     <string name="schedule_term_start_date">学期开始日期</string>
     <string name="schedule_load_sample">载入示例课表</string>
-    <string name="schedule_list_placeholder">列表布局尚未实现，请先使用表格布局</string>
     <string name="schedule_show_weekend">显示周末</string>
+    <string name="schedule_select_day">切换星期</string>
+    <string name="schedule_today_badge">今天</string>
     <string name="schedule_staggered_times">错峰时间</string>
     <string name="schedule_more_settings">更多设置</string>
     <string name="schedule_about_software">关于软件</string>
