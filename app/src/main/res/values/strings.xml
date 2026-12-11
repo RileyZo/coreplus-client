@@ -41,6 +41,9 @@
 
     <!-- 关于软件 -->
     <string name="about_software_name">Core++</string>
+    <string name="about_author">作者：Riley</string>
+    <string name="about_introduce">获取与查看学生课表的软件</string>
+    <string name="about_version_info">版本信息</string>
     <string name="about_version_code">构建号：%1$d</string>
     <string name="about_version_name">版本号：%1$s</string>
     <string name="about_project_address">项目地址</string>
@@ -48,6 +51,7 @@
     <string name="about_frontend_address">https://github.com/RileyZo/coreplus-client</string>
     <string name="about_backend">后端：</string>
     <string name="about_backend_address">https://github.com/RileyZo/coreplus-server</string>
+    <string name="about_filing_info">备案信息</string>
     <string name="about_icp_filing_number">湘ICP备2026060402号-1A</string>
     <string name="about_filing_link">https://beian.miit.gov.cn</string>
 

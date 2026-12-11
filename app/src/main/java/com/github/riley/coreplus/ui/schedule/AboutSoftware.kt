@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -24,21 +25,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.riley.coreplus.BuildConfig
 import com.github.riley.coreplus.R
-import com.github.riley.coreplus.ui.theme.ThemeViewModel
 
 @Composable
 fun AboutSoftwareDialog(
-    onDismissRequest: () -> Unit,
-    viewModel: ThemeViewModel = hiltViewModel()
+    onDismissRequest: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Card(
@@ -57,11 +55,24 @@ fun AboutSoftwareDialog(
             ) {
                 // 标题
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.about_software_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(64.dp)
                     )
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.about_software_name),
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.about_introduce),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     IconButton(onClick = onDismissRequest) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
@@ -72,7 +83,18 @@ fun AboutSoftwareDialog(
 
                 HorizontalDivider()
 
+                Text(
+                    text = stringResource(R.string.about_author),
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                HorizontalDivider()
+
                 // 版本信息
+                Text(
+                    text = stringResource(R.string.about_version_info),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Text(
                     text = stringResource(R.string.about_version_code, BuildConfig.VERSION_CODE),
                     style = MaterialTheme.typography.bodyMedium
@@ -87,65 +109,62 @@ fun AboutSoftwareDialog(
                 // 项目地址
                 Text(
                     text = stringResource(R.string.about_project_address),
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.titleMedium
                 )
 
-                val frontendAddressAnnotated = buildAnnotatedString {
-                    append(stringResource(R.string.about_frontend))
-                    withLink(
-                        LinkAnnotation.Url(
-                            url = stringResource(R.string.about_frontend_address),
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    color = Color.Blue,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            )
-                        )
-                    ) {
-                        append(stringResource(R.string.about_frontend_address))
-                    }
-                }
-                Text(frontendAddressAnnotated)
+                LinkedText(
+                    prefix = stringResource(R.string.about_frontend),
+                    url = stringResource(R.string.about_frontend_address)
+                )
 
-                val backendAddressAnnotated = buildAnnotatedString {
-                    append(stringResource(R.string.about_backend))
-                    withLink(
-                        LinkAnnotation.Url(
-                            url = stringResource(R.string.about_backend_address),
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    color = Color.Blue,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            )
-                        )
-                    ) {
-                        append(stringResource(R.string.about_backend_address))
-                    }
-                }
-                Text(backendAddressAnnotated)
+                LinkedText(
+                    prefix = stringResource(R.string.about_backend),
+                    url = stringResource(R.string.about_backend_address)
+                )
 
                 HorizontalDivider()
 
                 // 备案信息
-                val filingInfoAnnotated = buildAnnotatedString {
-                    withLink(
-                        LinkAnnotation.Url(
-                            url = stringResource(R.string.about_filing_link),
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    color = Color.Blue,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            )
-                        )
-                    ) {
-                        append(stringResource(R.string.about_icp_filing_number))
-                    }
-                }
-                Text(filingInfoAnnotated)
+                Text(
+                    text = stringResource(R.string.about_filing_info),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                LinkedText(
+                    url = stringResource(R.string.about_filing_link),
+                    linkText = stringResource(R.string.about_icp_filing_number)
+                )
             }
         }
     }
+}
+
+/**
+ * 一行「可选前缀 + 可点击链接」文本。
+ *
+ * 点击由 [LinkAnnotation.Url] 默认交给 LocalUriHandler 处理，无需额外的点击逻辑。
+ */
+@Composable
+private fun LinkedText(
+    url: String,
+    modifier: Modifier = Modifier,
+    prefix: String? = null,
+    linkText: String = url,
+    style: TextStyle = MaterialTheme.typography.bodyMedium
+) {
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline
+        )
+    )
+    Text(
+        text = buildAnnotatedString {
+            if (prefix != null) append(prefix)
+            withLink(LinkAnnotation.Url(url = url, styles = linkStyles)) {
+                append(linkText)
+            }
+        },
+        style = style,
+        modifier = modifier
+    )
 }
