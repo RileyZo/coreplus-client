@@ -3,12 +3,14 @@ package com.github.riley.coreplus.ui.schedule
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.github.riley.coreplus.R
+import com.github.riley.coreplus.data.local.BackgroundImageStore
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.Grades
 import com.github.riley.coreplus.domain.model.LoginSession
 import com.github.riley.coreplus.domain.model.Schedule
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.model.TimeTable
@@ -88,6 +90,8 @@ class ScheduleViewModelCredentialsTest {
             settingsRepository = settings,
             authRepository = FakeAuthRepository(),
             credentialVault = vault,
+            // 真实存储 + Robolectric 上下文：本测试不导背景图，exists() 恒为 false，不影响断言
+            backgroundImageStore = BackgroundImageStore(context),
             clock = clock,
             context = context,
             defaultDispatcher = dispatcher,
@@ -194,6 +198,8 @@ class ScheduleViewModelCredentialsTest {
         override val staggeredTimes: Flow<Boolean> = MutableStateFlow(false)
         override val termStartDate: Flow<LocalDate?> = MutableStateFlow(null)
         override val termStartPrompted: Flow<Boolean> = MutableStateFlow(false)
+        override val backgroundMode: Flow<ScheduleBackground> = MutableStateFlow(ScheduleBackground.SOLID)
+        override val backgroundDensity: Flow<Float> = MutableStateFlow(0.6f)
 
         override suspend fun setLayout(layout: ScheduleLayout) = Unit
         override suspend fun setShowWeekend(showWeekend: Boolean) = Unit
@@ -204,6 +210,9 @@ class ScheduleViewModelCredentialsTest {
         override suspend fun setRememberLogin(enabled: Boolean) {
             rememberLoginState.value = enabled
         }
+
+        override suspend fun setBackgroundMode(mode: ScheduleBackground) = Unit
+        override suspend fun setBackgroundDensity(density: Float) = Unit
     }
 
     private class FakeScheduleRepository : ScheduleRepository {

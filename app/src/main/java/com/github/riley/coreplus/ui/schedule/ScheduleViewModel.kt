@@ -1,9 +1,12 @@
 package com.github.riley.coreplus.ui.schedule
 
 import android.content.Context
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.riley.coreplus.R
+import com.github.riley.coreplus.data.local.BackgroundImageStore
 import com.github.riley.coreplus.di.DefaultDispatcher
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
@@ -14,6 +17,7 @@ import com.github.riley.coreplus.domain.model.Grades
 import com.github.riley.coreplus.domain.model.LoginSession
 import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
@@ -93,6 +97,7 @@ class ScheduleViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
     private val credentialVault: CredentialVault,
+    private val backgroundImageStore: BackgroundImageStore,
     private val clock: SessionClock,
     @ApplicationContext private val context: Context,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
@@ -149,7 +154,7 @@ class ScheduleViewModel @Inject constructor(
         val pendingFetchTarget: FetchTarget = FetchTarget.SCHEDULE,
     )
 
-    /** 五个仓库汇总后的快照。 */
+    /** 仓库汇总后的快照。 */
     private data class RepositorySnapshot(
         val schedule: Schedule?,
         val timeTables: Map<TimeTableSeason, TimeTable>,
@@ -158,17 +163,26 @@ class ScheduleViewModel @Inject constructor(
         val showWeekend: Boolean,
         val staggeredTimes: Boolean,
         val rememberLogin: Boolean,
+        val backgroundMode: ScheduleBackground,
         val userTermStart: LocalDate?,
         val grades: Grades?,
     )
 
-    /** [RepositorySnapshot] 中除两个开关之外的五个流，分开组合以避免超过 5 元的 `combine` 重载。 */
+    /** [RepositorySnapshot] 中除偏好开关之外的五个流，分开组合以避免超过 5 元的 `combine` 重载。 */
     private data class SnapshotBase(
         val schedule: Schedule?,
         val timeTables: Map<TimeTableSeason, TimeTable>,
         val season: TimeTableSeason,
         val layout: ScheduleLayout,
         val userTermStart: LocalDate?,
+    )
+
+    /** 偏好开关类的四个流，同样为了不超过 5 元的 `combine` 重载单独成组。 */
+    private data class SnapshotPrefs(
+        val showWeekend: Boolean,
+        val staggeredTimes: Boolean,
+        val rememberLogin: Boolean,
+        val backgroundMode: ScheduleBackground,
     )
 
     private val interaction = MutableStateFlow(Interaction())
@@ -191,26 +205,85 @@ class ScheduleViewModel @Inject constructor(
         ) { schedule, timeTables, season, layout, userTermStart ->
             SnapshotBase(schedule, timeTables, season, layout, userTermStart)
         },
-        settingsRepository.showWeekend,
-        settingsRepository.staggeredTimes,
-        settingsRepository.rememberLogin,
+        combine(
+            settingsRepository.showWeekend,
+            settingsRepository.staggeredTimes,
+            settingsRepository.rememberLogin,
+            settingsRepository.backgroundMode,
+        ) { showWeekend, staggeredTimes, rememberLogin, backgroundMode ->
+            SnapshotPrefs(showWeekend, staggeredTimes, rememberLogin, backgroundMode)
+        },
         gradesRepository.grades,
-    ) { base, showWeekend, staggeredTimes, rememberLogin, grades ->
+    ) { base, prefs, grades ->
         RepositorySnapshot(
             schedule = base.schedule,
             timeTables = base.timeTables,
             season = base.season,
             layout = base.layout,
-            showWeekend = showWeekend,
-            staggeredTimes = staggeredTimes,
-            rememberLogin = rememberLogin,
+            showWeekend = prefs.showWeekend,
+            staggeredTimes = prefs.staggeredTimes,
+            rememberLogin = prefs.rememberLogin,
+            backgroundMode = prefs.backgroundMode,
             userTermStart = base.userTermStart,
             grades = grades,
         )
     }.flowOn(defaultDispatcher)   // buildState 里要跑连课合并，放到后台线程
 
+    /**
+     * 背景图片重新解码的手动触发器。
+     *
+     * 重新选图时模式可能已经是 IMAGE（模式流不会再发射），导入成功后 +1
+     * 让 [backgroundImage] 重新读盘，新图因此能立即替换旧图。
+     */
+    private val backgroundReload = MutableStateFlow(0)
+
+    /**
+     * 解码好的背景图片，**单独一路**而不进 [repositorySnapshot]：
+     * 解码是耗时 IO，不该让课表首帧等它；图片就绪前先按纯色画，就绪后自动重组补上。
+     * 模式切走（或文件不存在）时发 null，渲染层据此回到纯色视觉， bitmap 也不会被长期持有。
+     */
+    private val backgroundImage: StateFlow<ImageBitmap?> =
+        combine(settingsRepository.backgroundMode, backgroundReload) { mode, _ ->
+            if (mode == ScheduleBackground.IMAGE && backgroundImageStore.exists()) {
+                backgroundImageStore.load()
+            } else {
+                null
+            }
+        }
+            .flowOn(defaultDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
+    /**
+     * 拖动中的背景浓度覆盖值；null 表示用户还没碰过滑条，以偏好里的持久值为准。
+     */
+    private val densityOverride = MutableStateFlow<Float?>(null)
+
+    /**
+     * 背景浓度（0~1，越大图片越鲜艳）。
+     *
+     * **刻意不进 [repositorySnapshot]**：浓度是拖动时每帧都在变的连续值。走「写 DataStore →
+     * 偏好流重新发射 → [buildState] 重建」这条路，一次拖动会带来几十次串行落盘与整张课表的
+     * 重新派生（连课合并 + 时间轴 + 表格重组），滑条就会明显卡顿。这里单独成一路：
+     * [setBackgroundDensity] 同步改 [densityOverride]，画面只重画纱罩那一层色块，
+     * 落盘则等手指停下来 [DENSITY_PERSIST_DEBOUNCE_MS] 毫秒后合并成一次写。
+     *
+     * 覆盖值**不清空**（写盘完成后也不交还给持久流）：本应用里只有这里会改浓度，
+     * 交还会让「旧持久值 → 新值」在流里多走一拍，反而可能造成一次可见的跳变。
+     *
+     * 用 Eagerly 而不是 WhileSubscribed：与 [termStartPrompted] 同理，等第一次订阅才开始读盘，
+     * 背景图就绪时纱罩会先按默认浓度闪一下再跳到用户的值。
+     */
+    val backgroundDensity: StateFlow<Float> = combine(
+        settingsRepository.backgroundDensity,
+        densityOverride,
+    ) { persisted, override -> override ?: persisted }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DEFAULT_BACKGROUND_DENSITY)
+
+    /** 浓度落盘任务：拖动过程中不断取消重排，停下来之后只写一次。 */
+    private var densityPersistJob: Job? = null
+
     val uiState: StateFlow<ScheduleUiState> =
-        combine(repositorySnapshot, interaction, ::buildState)
+        combine(repositorySnapshot, interaction, backgroundImage, ::buildState)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ScheduleUiState())
 
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
@@ -910,6 +983,56 @@ class ScheduleViewModel @Inject constructor(
 
     // endregion
 
+    // region 课表背景
+
+    /**
+     * 设定课表背景模式。
+     *
+     * 与 [setLayout] 同构：只写偏好，落盘后 `combine` 重新发射，背景图那一路
+     * 自动按新模式决定解码或清空。切到 IMAGE 且无图的情况由 UI 先走选图器，
+     * 这里不做额外判断（导入成功后 [onBackgroundImagePicked] 会置 IMAGE）。
+     */
+    fun setBackgroundMode(mode: ScheduleBackground) {
+        viewModelScope.launch { settingsRepository.setBackgroundMode(mode) }
+    }
+
+    /**
+     * 设定背景浓度：**内存里立即生效、落盘延后**。
+     *
+     * 滑条每帧都会调本方法，所以不能像其他偏好那样直接写 DataStore（原因见 [backgroundDensity]）。
+     * 延后只影响落盘时机，不影响观感：纱罩读的是覆盖值，按下即变。
+     * 任务排在 [viewModelScope] 里，对话框关掉后仍会跑完，不会丢改动。
+     */
+    fun setBackgroundDensity(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        densityOverride.value = clamped
+        densityPersistJob?.cancel()
+        densityPersistJob = viewModelScope.launch {
+            delay(DENSITY_PERSIST_DEBOUNCE_MS)
+            settingsRepository.setBackgroundDensity(clamped)
+        }
+    }
+
+    /**
+     * 用户在选图器里选定了图片。
+     *
+     * 先把内容复制到内部存储（Uri 授权是临时的，存 Uri 重启后读不到），
+     * 成功后才置 IMAGE 模式并触发重新解码——**选中即生效**；失败时模式不变
+     * （无图时分段按钮因此仍停在「纯色」），只经 [messages] 发一条 Snackbar 提示。
+     */
+    fun onBackgroundImagePicked(uri: Uri) {
+        viewModelScope.launch {
+            if (backgroundImageStore.import(uri)) {
+                settingsRepository.setBackgroundMode(ScheduleBackground.IMAGE)
+                backgroundReload.update { it + 1 }
+            } else {
+                _messages.send(UiMessage(context.getString(R.string.notice_background_import_failed)))
+            }
+        }
+    }
+
+    // endregion
+
     // region 开发期辅助
 
     /** 载入示例课表，仅 debug 构建有入口。 */
@@ -939,7 +1062,11 @@ class ScheduleViewModel @Inject constructor(
     /**
      * 把仓库快照与交互状态合成 UI 状态。**所有派生计算都在这里。**
      */
-    private fun buildState(snapshot: RepositorySnapshot, ui: Interaction): ScheduleUiState {
+    private fun buildState(
+        snapshot: RepositorySnapshot,
+        ui: Interaction,
+        backgroundImage: ImageBitmap?,
+    ): ScheduleUiState {
         val schedule = snapshot.schedule
         val totalWeeks = schedule?.totalWeeks ?: 0
         val season = snapshot.season
@@ -982,6 +1109,8 @@ class ScheduleViewModel @Inject constructor(
             showWeekend = snapshot.showWeekend,
             staggeredTimes = snapshot.staggeredTimes,
             rememberLogin = snapshot.rememberLogin,
+            backgroundMode = snapshot.backgroundMode,
+            backgroundImage = backgroundImage,
             ruler = TimeRulerBuilder.build(timeTable, snapshot.staggeredTimes),
             grid = ScheduleGridBuilder.build(displayed, timeTable),
             refreshing = ui.refreshing,
@@ -1015,5 +1144,16 @@ class ScheduleViewModel @Inject constructor(
 
         /** 确认窗口的冷却倒数频率。一秒一次足够：秒级数字不需要更细的粒度。 */
         const val COOLDOWN_TICK_MILLIS = 1_000L
+
+        /**
+         * 背景浓度的默认值与落盘防抖间隔。
+         *
+         * 默认值需与 `SettingsDataStore.DEFAULT_BACKGROUND_DENSITY` 保持一致：
+         * 首帧读盘完成之前也要按这个浓度画纱罩，否则背景会出现一次可见的跳变。
+         */
+        const val DEFAULT_BACKGROUND_DENSITY = 0.6f
+
+        /** 手指停下来这么久之后才写盘；再短就起不到合并拖动写入的作用，再长会让人觉得没保存。 */
+        const val DENSITY_PERSIST_DEBOUNCE_MS = 300L
     }
 }

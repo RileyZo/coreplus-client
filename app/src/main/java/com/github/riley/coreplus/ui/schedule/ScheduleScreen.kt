@@ -1,5 +1,7 @@
 package com.github.riley.coreplus.ui.schedule
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,12 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.riley.coreplus.BuildConfig
 import com.github.riley.coreplus.R
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
@@ -50,6 +55,7 @@ import com.github.riley.coreplus.ui.login.LoginViewModel
 import com.github.riley.coreplus.ui.schedule.table.ScheduleTable
 import com.github.riley.coreplus.ui.timetable.TimeTableDialog
 import java.time.LocalDate
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -131,6 +137,10 @@ fun ScheduleScreen(
                 onToggleStaggeredTimes = viewModel::toggleStaggeredTimes,
                 onToggleRememberLogin = viewModel::toggleRememberLogin,
                 onClearRememberedLogin = viewModel::clearRememberedLogin,
+                onSelectSolidBackground = { viewModel.setBackgroundMode(ScheduleBackground.SOLID) },
+                onBackgroundImagePicked = viewModel::onBackgroundImagePicked,
+                backgroundDensity = viewModel.backgroundDensity,
+                onBackgroundDensityChange = viewModel::setBackgroundDensity,
                 onSelectWeek = viewModel::selectWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
@@ -144,30 +154,52 @@ fun ScheduleScreen(
                 .padding(innerPadding)
                 .fillMaxSize(),
         ) {
-            when {
-                state.initializing -> CenteredProgress()
-                !state.hasCache -> NoCacheState(onFetchSchedule = viewModel::requestRefresh)
-                state.layout == ScheduleLayout.LIST -> ListContent(
-                    state = state,
-                    weekStartDate = weekStartDate,
-                    today = today,
-                    onBlockClick = viewModel::showCourseDetail,
-                    onOpenTimeTable = viewModel::showTimeTableEditor,
-                    onSelectDay = viewModel::selectDay,
-                    onPreviousDay = viewModel::previousDay,
-                    onNextDay = viewModel::nextDay,
+            // 背景图垫在内容 Box 最底层：表格 / 列表两种布局共用同一张图。
+            // 只有「模式为 IMAGE 且解码完成」才画；解码期间按纯色画，不阻塞首帧
+            val imageBackground = state.backgroundImage
+                .takeIf { state.backgroundMode == ScheduleBackground.IMAGE }
+            if (imageBackground != null) {
+                Image(
+                    bitmap = imageBackground,
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop,
                 )
-                else -> TableContent(
-                    state = state,
-                    weekStartDate = weekStartDate,
-                    today = today,
-                    canGoPrevious = state.canGoPrevious,
-                    canGoNext = state.canGoNext,
-                    onBlockClick = viewModel::showCourseDetail,
-                    onOpenTimeTable = viewModel::showTimeTableEditor,
-                    onPreviousWeek = viewModel::previousWeek,
-                    onNextWeek = viewModel::nextWeek,
+                // 全局纱罩：压制花图对比度，浓度滑条只调这一层；深色主题下自动变暗色纱罩
+                BackgroundVeil(
+                    density = viewModel.backgroundDensity,
+                    modifier = Modifier.matchParentSize(),
                 )
+            }
+
+            // 各卡片经 CompositionLocal 感知图片模式选 alpha，中间层不必逐层传参；
+            // 纯色模式下恒为 false，所有取值走各文件原有常量（零回归）
+            CompositionLocalProvider(LocalImageBackgroundActive provides (imageBackground != null)) {
+                when {
+                    state.initializing -> CenteredProgress()
+                    !state.hasCache -> NoCacheState(onFetchSchedule = viewModel::requestRefresh)
+                    state.layout == ScheduleLayout.LIST -> ListContent(
+                        state = state,
+                        weekStartDate = weekStartDate,
+                        today = today,
+                        onBlockClick = viewModel::showCourseDetail,
+                        onOpenTimeTable = viewModel::showTimeTableEditor,
+                        onSelectDay = viewModel::selectDay,
+                        onPreviousDay = viewModel::previousDay,
+                        onNextDay = viewModel::nextDay,
+                    )
+                    else -> TableContent(
+                        state = state,
+                        weekStartDate = weekStartDate,
+                        today = today,
+                        canGoPrevious = state.canGoPrevious,
+                        canGoNext = state.canGoNext,
+                        onBlockClick = viewModel::showCourseDetail,
+                        onOpenTimeTable = viewModel::showTimeTableEditor,
+                        onPreviousWeek = viewModel::previousWeek,
+                        onNextWeek = viewModel::nextWeek,
+                    )
+                }
             }
 
             // 顶部细进度条：不遮挡表格，也不像模态框那样打断操作
@@ -399,6 +431,23 @@ private fun ListContent(
             }
         }
     }
+}
+
+/**
+ * 背景图上方的全局纱罩。
+ *
+ * 单独成一个叶子函数只为一件事：**把浓度流的订阅点按在这里**。浓度是拖滑条时
+ * 每帧都在改的值，若在 [ScheduleScreen] 顶层读它，整屏（包括课表主体）都会跟着重组；
+ * 读在这里，每帧只有一个纯色块重画。
+ */
+@Composable
+private fun BackgroundVeil(density: StateFlow<Float>, modifier: Modifier = Modifier) {
+    val value by density.collectAsState()
+    Box(
+        modifier = modifier.background(
+            MaterialTheme.colorScheme.surface.copy(alpha = veilAlpha(value)),
+        ),
+    )
 }
 
 /**

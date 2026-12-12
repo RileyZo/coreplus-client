@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.ui.common.display
+import com.github.riley.coreplus.ui.schedule.scheduleBackgroundScrim
 import java.time.LocalDate
 
 /**
@@ -81,6 +82,9 @@ fun ScheduleDayBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxWidth()
+            // 图片模式下整行垫一条半透明 surface：日期 / 星期文字直接压在图片上会不可读；
+            // 垫底在 padding 之前，窄条因此横跨整行；纯色模式下原样返回（零回归）
+            .scheduleBackgroundScrim()
             .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
     ) {
         // 时间表切换按钮

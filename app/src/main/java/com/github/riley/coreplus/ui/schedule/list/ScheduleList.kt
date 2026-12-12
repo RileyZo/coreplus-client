@@ -38,7 +38,11 @@ import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import com.github.riley.coreplus.ui.common.display
+import com.github.riley.coreplus.ui.schedule.BreakImageAlpha
 import com.github.riley.coreplus.ui.schedule.BreakItem
+import com.github.riley.coreplus.ui.schedule.CourseBlockImageAlpha
+import com.github.riley.coreplus.ui.schedule.EmptySlotImageAlpha
+import com.github.riley.coreplus.ui.schedule.LocalImageBackgroundActive
 import com.github.riley.coreplus.ui.schedule.breakIndicesOf
 import com.github.riley.coreplus.ui.schedule.breakYPx
 import com.github.riley.coreplus.ui.schedule.contentHeightPx
@@ -338,6 +342,8 @@ private fun CourseCard(
     val color = courseColor(block.course.name)
     val detailLabel = stringResource(R.string.course_detail_title)
     val alert = alertColor()
+    // 图片模式下只轻微透底，与表格的课程块同一口径；前景色不动，纯色模式保持不透明
+    val backgroundAlpha = if (LocalImageBackgroundActive.current) CourseBlockImageAlpha else 1f
 
     val nameStyle = MaterialTheme.typography.titleLarge.copy(
         fontWeight = FontWeight.SemiBold,
@@ -361,7 +367,7 @@ private fun CourseCard(
         modifier = modifier
             .padding(CardGap)
             .clip(RoundedCornerShape(CardCorner))
-            .background(color.background)
+            .background(color.background.copy(alpha = backgroundAlpha))
             .clickable(onClickLabel = detailLabel, onClick = onClick),
     ) {
         BoxWithConstraints(
@@ -508,11 +514,13 @@ internal fun fitCardContent(lines: CardLines, availablePx: Int, lineGapPx: Int):
 /** 无课小节的灰色占位卡片。 */
 @Composable
 private fun EmptyCard(modifier: Modifier = Modifier) {
+    // 图片模式下更透（与表格空格卡同一口径）；纯色模式保持本布局原值
+    val alpha = if (LocalImageBackgroundActive.current) EmptySlotImageAlpha else EmptyAlpha
     Box(
         modifier = modifier
             .padding(CardGap)
             .clip(RoundedCornerShape(CardCorner))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = EmptyAlpha)),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
     )
 }
 
@@ -522,11 +530,13 @@ private fun BreakCard(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    // 图片模式下中等透明，与表格休息条同一口径；纯色模式保持本布局原值
+    val alpha = if (LocalImageBackgroundActive.current) BreakImageAlpha else BreakAlpha
     Box(
         modifier = modifier
             .padding(horizontal = CardGap)
             .clip(RoundedCornerShape(CardCorner))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = BreakAlpha)),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -1,5 +1,6 @@
 package com.github.riley.coreplus.ui.schedule
 
+import androidx.compose.ui.graphics.ImageBitmap
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.FetchTarget
@@ -8,6 +9,7 @@ import com.github.riley.coreplus.domain.model.GradeTerm
 import com.github.riley.coreplus.domain.model.Grades
 import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableSeason
@@ -84,6 +86,21 @@ data class ScheduleUiState(
 
     /** 是否在课表中显示周末两列（周六、周日）。 */
     val showWeekend: Boolean = true,
+
+    /** 课表背景模式（纯色 / 图片）；默认纯色，与历史版本视觉完全一致。 */
+    val backgroundMode: ScheduleBackground = ScheduleBackground.SOLID,
+
+    /**
+     * 已解码的背景图片；null 表示无图（纯色模式、尚未导入、或解码失败）。
+     *
+     * 解码在 ViewModel 里异步完成，不阻塞首帧：图片就绪前先按纯色画，
+     * 就绪后自动重组补上。渲染条件是「模式为 IMAGE 且本字段非 null」。
+     *
+     * 「背景浓度」**不在**本状态里：它是拖动滑条时每帧都在变的连续值，混进快照会让
+     * 整张课表跟着重新派生。它单独走 [ScheduleViewModel.backgroundDensity] 一路，
+     * 只有纱罩与滑条订阅它。
+     */
+    val backgroundImage: ImageBitmap? = null,
 
     /**
      * 是否启用「错峰时间」显示（技术设计文档 §6.7）。

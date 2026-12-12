@@ -1,6 +1,7 @@
 package com.github.riley.coreplus.data.repository
 
 import com.github.riley.coreplus.data.local.SettingsDataStore
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.repository.SettingsRepository
@@ -28,6 +29,10 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
 
+    override val backgroundMode: Flow<ScheduleBackground> = dataStore.backgroundMode
+
+    override val backgroundDensity: Flow<Float> = dataStore.backgroundDensity
+
     override val termStartDate: Flow<LocalDate?> = dataStore.termStartDate
 
     override val termStartPrompted: Flow<Boolean> = dataStore.termStartPrompted
@@ -48,6 +53,14 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)
+    }
+
+    override suspend fun setBackgroundMode(mode: ScheduleBackground) {
+        dataStore.setBackgroundMode(mode)
+    }
+
+    override suspend fun setBackgroundDensity(density: Float) {
+        dataStore.setBackgroundDensity(density)
     }
 
     override suspend fun setTermStartDate(date: LocalDate?) {

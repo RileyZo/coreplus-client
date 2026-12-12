@@ -1,5 +1,6 @@
 package com.github.riley.coreplus.domain.repository
 
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,22 @@ interface SettingsRepository {
      * 默认跟随系统，用户手动选定后不再随系统设置变化。
      */
     val themeMode: Flow<ThemeMode>
+
+    /**
+     * 课表背景模式（纯色 / 图片）；默认纯色。
+     *
+     * 只承载模式枚举；图片本体由 `BackgroundImageStore` 复制到内部存储，
+     * 切回纯色不删图，再切回图片时秒恢复。
+     */
+    val backgroundMode: Flow<ScheduleBackground>
+
+    /**
+     * 背景图片的「浓度」（0~1）；默认 0.6。
+     *
+     * 只调图片上方的全局纱罩，课程块等元素的 alpha 不随它变：
+     * 文字对比度是底线，浓度只决定图片的鲜艳程度。
+     */
+    val backgroundDensity: Flow<Float>
 
     /**
      * 是否启用「错峰时间」显示。
@@ -61,6 +78,11 @@ interface SettingsRepository {
     suspend fun setStaggeredTimes(enabled: Boolean)
 
     suspend fun setThemeMode(mode: ThemeMode)
+
+    suspend fun setBackgroundMode(mode: ScheduleBackground)
+
+    /** 设定背景浓度；实现方负责裁剪到 0~1。 */
+    suspend fun setBackgroundDensity(density: Float)
 
     /** 设置学期起始日；传 null 表示恢复自动推断。 */
     suspend fun setTermStartDate(date: LocalDate?)

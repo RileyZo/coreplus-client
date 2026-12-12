@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.schedule.CourseBlock
+import com.github.riley.coreplus.ui.schedule.CourseBlockImageAlpha
+import com.github.riley.coreplus.ui.schedule.LocalImageBackgroundActive
 import com.github.riley.coreplus.ui.theme.alertColor
 import com.github.riley.coreplus.ui.theme.courseColor
 
@@ -105,11 +107,14 @@ fun CourseBlockCell(
         )
     }
 
+    // 图片模式下只轻微透底：CourseColor 是手工校验过的成对配色，
+    // 文字对比度是底线，前景色不动；纯色模式保持不透明（零回归）
+    val backgroundAlpha = if (LocalImageBackgroundActive.current) CourseBlockImageAlpha else 1f
     Box(
         modifier = modifier
             .padding(CellPadding)
             .clip(RoundedCornerShape(CellCorner))
-            .background(color.background)
+            .background(color.background.copy(alpha = backgroundAlpha))
             .clickable(
                 onClickLabel = detailLabel,
                 onClick = onClick,

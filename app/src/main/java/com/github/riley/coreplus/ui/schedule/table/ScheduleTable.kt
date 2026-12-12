@@ -39,11 +39,15 @@ import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.domain.schedule.RulerSection
 import com.github.riley.coreplus.domain.schedule.ScheduleGrid
 import com.github.riley.coreplus.ui.common.display
+import com.github.riley.coreplus.ui.schedule.BreakImageAlpha
 import com.github.riley.coreplus.ui.schedule.BreakItem
+import com.github.riley.coreplus.ui.schedule.EmptySlotImageAlpha
+import com.github.riley.coreplus.ui.schedule.LocalImageBackgroundActive
 import com.github.riley.coreplus.ui.schedule.breakIndicesOf
 import com.github.riley.coreplus.ui.schedule.breakYPx
 import com.github.riley.coreplus.ui.schedule.contentHeightPx
 import com.github.riley.coreplus.ui.schedule.fixedBreaks
+import com.github.riley.coreplus.ui.schedule.scheduleBackgroundScrim
 import com.github.riley.coreplus.ui.schedule.sectionYsPx
 import com.github.riley.coreplus.ui.schedule.spanHeightPx
 import com.github.riley.coreplus.ui.theme.alertColor
@@ -93,10 +97,14 @@ fun ScheduleTable(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 表头区域：使用与表体相同的 Row 结构保证列对齐
+        // 表头区域：使用与表体相同的 Row 结构保证列对齐。
+        // 图片模式下整行（含左上角作息表按钮区）垫一条半透明 surface，小字才可读
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(2.dp)
+                .scheduleBackgroundScrim(),
         ) {
             // 行头区域（对应 TimeRuler 的宽度）：放置作息表切换文字
             Column(
@@ -135,7 +143,6 @@ fun ScheduleTable(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(verticalScrollState)
-                .padding(vertical = RulerVerticalPadding),
         ) {
             // 行头：小节号 + 时间
             TimeRuler(
@@ -143,7 +150,11 @@ fun ScheduleTable(
                 breakItems = breakItems,
                 rowHeight = RowHeight,
                 breakHeight = BreakHeight,
-                modifier = Modifier.width(RulerWidth),
+                // 图片模式下时间轴整列垫底：时刻文字直接压在图片上会不可读
+                modifier = Modifier
+                    .width(RulerWidth)
+                    .padding(2.dp)
+                    .scheduleBackgroundScrim(),
             )
             // 表格体：卡片式布局
             GridBody(
@@ -536,11 +547,13 @@ private fun findCourseBlock(
 private fun EmptySlotCard(
     modifier: Modifier = Modifier,
 ) {
+    // 图片模式下更透：空格面积最大、无文字，是透出背景图的主窗口；纯色模式保持原值
+    val alpha = if (LocalImageBackgroundActive.current) EmptySlotImageAlpha else 0.5f
     Box(
         modifier = modifier
             .padding(CellPadding)
             .clip(RoundedCornerShape(CellCorner))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
     )
 }
 
@@ -554,11 +567,13 @@ private fun BreakCard(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    // 图片模式下中等透明：有文字但字少；纯色模式保持原值
+    val alpha = if (LocalImageBackgroundActive.current) BreakImageAlpha else 0.7f
     Box(
         modifier = modifier
             .padding(horizontal = CellPadding)
             .clip(RoundedCornerShape(CellCorner))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
         contentAlignment = Alignment.Center,
     ) {
         Text(

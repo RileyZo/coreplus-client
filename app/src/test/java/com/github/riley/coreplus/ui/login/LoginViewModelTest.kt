@@ -6,6 +6,7 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
 import com.github.riley.coreplus.domain.model.LoginSession
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.repository.AuthRepository
@@ -285,6 +286,8 @@ class LoginViewModelTest {
         override val staggeredTimes: Flow<Boolean> = MutableStateFlow(false)
         override val termStartDate: Flow<LocalDate?> = MutableStateFlow(null)
         override val termStartPrompted: Flow<Boolean> = MutableStateFlow(false)
+        override val backgroundMode: Flow<ScheduleBackground> = MutableStateFlow(ScheduleBackground.SOLID)
+        override val backgroundDensity: Flow<Float> = MutableStateFlow(0.6f)
 
         override suspend fun setLayout(layout: ScheduleLayout) = Unit
         override suspend fun setShowWeekend(showWeekend: Boolean) = Unit
@@ -295,6 +298,9 @@ class LoginViewModelTest {
         override suspend fun setRememberLogin(enabled: Boolean) {
             rememberLoginState.value = enabled
         }
+
+        override suspend fun setBackgroundMode(mode: ScheduleBackground) = Unit
+        override suspend fun setBackgroundDensity(density: Float) = Unit
     }
 
     private class FakeCredentialVault : CredentialVault {

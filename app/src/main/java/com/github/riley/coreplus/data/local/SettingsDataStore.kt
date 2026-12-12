@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
@@ -100,6 +102,26 @@ class SettingsDataStore @Inject constructor(
     }
 
     /**
+     * 课表背景模式（纯色 / 图片）；默认纯色。
+     *
+     * 只存模式枚举，图片本体在 `BackgroundImageStore` 的内部存储文件里：
+     * 选图返回的 Uri 授权是临时的，存 Uri 重启后就读不到，复制一份才可靠。
+     */
+    val backgroundMode: Flow<ScheduleBackground> = preferences.map { prefs ->
+        ScheduleBackground.fromName(prefs[Keys.SCHEDULE_BACKGROUND])
+    }
+
+    /**
+     * 背景图片的「浓度」（0~1，越大图片越鲜艳）；默认 0.6。
+     *
+     * 只影响图片上方的全局纱罩透明度，课程块等元素的 alpha 不随它变——
+     * 文字对比度是底线，浓度只决定图片的鲜艳程度。越界值裁剪回合法区间。
+     */
+    val backgroundDensity: Flow<Float> = preferences.map { prefs ->
+        (prefs[Keys.SCHEDULE_BACKGROUND_DENSITY] ?: DEFAULT_BACKGROUND_DENSITY).coerceIn(0f, 1f)
+    }
+
+    /**
      * 是否启用「错峰时间」显示；默认关闭。
      *
      * 开启后左侧时间轴 2-1 / 2-2 的四个时刻整体延后
@@ -153,6 +175,15 @@ class SettingsDataStore @Inject constructor(
         edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setBackgroundMode(mode: ScheduleBackground) {
+        edit { it[Keys.SCHEDULE_BACKGROUND] = mode.name }
+    }
+
+    /** 写入前裁剪到 0~1：滑条之外的调用方也不该把非法值落盘。 */
+    suspend fun setBackgroundDensity(density: Float) {
+        edit { it[Keys.SCHEDULE_BACKGROUND_DENSITY] = density.coerceIn(0f, 1f) }
+    }
+
     suspend fun setRememberLogin(enabled: Boolean) {
         edit { it[Keys.REMEMBER_LOGIN] = enabled }
     }
@@ -171,9 +202,14 @@ class SettingsDataStore @Inject constructor(
         val STAGGERED_TIMES = booleanPreferencesKey("staggered_times")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val REMEMBER_LOGIN = booleanPreferencesKey("remember_login")
+        val SCHEDULE_BACKGROUND = stringPreferencesKey("schedule_background")
+        val SCHEDULE_BACKGROUND_DENSITY = floatPreferencesKey("schedule_background_density")
     }
 
     private companion object {
         const val TAG = "SettingsDataStore"
+
+        /** 背景浓度默认值：对应纱罩 α≈0.18，花图不闹、素图仍有存在感。 */
+        const val DEFAULT_BACKGROUND_DENSITY = 0.6f
     }
 }

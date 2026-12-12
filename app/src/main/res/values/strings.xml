@@ -39,6 +39,13 @@
     <string name="settings_remember_credentials">记住账号和密码到本地</string>
     <string name="settings_remember_credentials_desc">登录成功后用系统硬件密钥加密存在本机，下次打开登录界面自动填写。</string>
     <string name="settings_clear_credentials">清除已保存的凭据</string>
+    <string name="settings_background">课表背景</string>
+    <string name="settings_background_desc">为课表主体选择纯色或自定义图片背景</string>
+    <string name="settings_background_solid">纯色</string>
+    <string name="settings_background_image">图片</string>
+    <string name="settings_background_image_hint">再次点击「图片」可更换图片</string>
+    <string name="settings_background_density">背景浓度</string>
+    <string name="settings_background_density_percent">%1$d%%</string>
 
     <!-- 关于软件 -->
     <string name="about_software_name">Core++</string>
@@ -78,6 +85,7 @@
     <string name="notice_credentials_cleared">已清除保存的账号和密码</string>
     <string name="notice_credentials_none">本机没有保存的账号和密码</string>
     <string name="notice_credentials_save_failed">无法保存账号和密码，下次登录需要重新输入</string>
+    <string name="notice_background_import_failed">背景图片导入失败，请换一张图片试试</string>
     <string name="notice_logged_out">已登出账号</string>
 
     <!-- 课程块标签 -->
