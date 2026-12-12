@@ -7,6 +7,7 @@ import com.github.riley.coreplus.data.remote.CorePlusApi
 import com.github.riley.coreplus.data.remote.dto.toSchedule
 import com.github.riley.coreplus.data.remote.dto.toSummary
 import com.github.riley.coreplus.data.school.SchoolApi
+import com.github.riley.coreplus.data.session.BackendSessionManager
 import com.github.riley.coreplus.data.school.ScheduleHtmlParser
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.error.requiresRelogin
@@ -36,6 +37,9 @@ import javax.inject.Singleton
  * 「缓存命中即返回，未命中由 UI 引导登录后显式调用 [refresh]」，
  * 首屏判定仍按文档要求由 [hasCache] 提供。
  *
+ * **服务端不留副本**：中转站已移除结果缓存，刷新冷却期内重复请求会得到 `429`。
+ * 因此本地缓存是冷却期内展示的唯一依据，每次成功拉取都必须完整覆盖它（[persistFetched]）。
+ *
  * **写失败即视为操作失败**：磁盘写入出错时**不更新**内存镜像，
  * 保证「界面显示的」与「已持久化的」始终一致，不会出现重启后数据凭空消失的错觉。
  *
@@ -49,6 +53,7 @@ class ScheduleRepositoryImpl @Inject constructor(
     private val corePlusApi: CorePlusApi,
     private val schoolApi: SchoolApi,
     private val sampleProvider: SampleScheduleProvider,
+    private val sessionManager: BackendSessionManager,
 ) : ScheduleRepository {
 
     /** 串行化「读-改-写」，避免并发刷新或并发编辑互相覆盖。 */
@@ -112,14 +117,15 @@ class ScheduleRepositoryImpl @Inject constructor(
     /**
      * 从后端拉取课表。
      *
-     * 每次刷新都必须先重新登录（技术设计文档 §1），token 由 AuthRepository 刚刚写入。
-     * 没有 token 时不发起请求，避免后端返回 401 再绕一圈。
+     * 会话已由登录流程建立（或由 [BackendSessionManager] 从磁盘恢复），
+     * 没有有效会话时 [CorePlusApi.fetchSchedule] 不会发请求，直接得到 `LoginRequired`。
+     * 冷却记账也在 `CorePlusApi` 里完成，本层不碰。
      */
     private suspend fun refreshFromBackend(): RefreshResult {
         return when (val result = corePlusApi.fetchSchedule()) {
             is ApiResult.Error -> {
-                // token 或学校会话已失效：清掉，强制下次走完整登录流程
-                if (result.error.requiresRelogin) corePlusApi.clearToken()
+                // token 或学校会话已失效：连同磁盘副本一起清掉，强制下次走完整登录流程
+                if (result.error.requiresRelogin) sessionManager.clear()
                 RefreshResult.Failure(result.error)
             }
 

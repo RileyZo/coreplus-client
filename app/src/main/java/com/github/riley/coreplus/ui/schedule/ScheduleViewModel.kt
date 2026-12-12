@@ -8,6 +8,10 @@ import com.github.riley.coreplus.di.DefaultDispatcher
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.FetchTarget
+import com.github.riley.coreplus.domain.model.GradeCourse
+import com.github.riley.coreplus.domain.model.Grades
+import com.github.riley.coreplus.domain.model.LoginSession
 import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
@@ -19,6 +23,8 @@ import com.github.riley.coreplus.domain.repository.PoolListResult
 import com.github.riley.coreplus.domain.repository.RefreshResult
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CredentialVault
+import com.github.riley.coreplus.domain.repository.GradesRefreshResult
+import com.github.riley.coreplus.domain.repository.GradesRepository
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
@@ -28,13 +34,17 @@ import com.github.riley.coreplus.domain.schedule.ScheduleGridBuilder
 import com.github.riley.coreplus.domain.schedule.TimeRulerBuilder
 import com.github.riley.coreplus.domain.term.TermStartInference
 import com.github.riley.coreplus.domain.term.WeekCalculator
+import com.github.riley.coreplus.domain.time.SessionClock
 import com.github.riley.coreplus.ui.common.UiMessage
 import com.github.riley.coreplus.ui.common.display
 import com.github.riley.coreplus.ui.common.toUserMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -78,10 +88,12 @@ import javax.inject.Inject
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
+    private val gradesRepository: GradesRepository,
     private val timeTableRepository: TimeTableRepository,
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
     private val credentialVault: CredentialVault,
+    private val clock: SessionClock,
     @ApplicationContext private val context: Context,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -97,6 +109,19 @@ class ScheduleViewModel @Inject constructor(
         val dataSourcePickerVisible: Boolean = false,
         /** 登录表单，只有在用户选定数据源之后才会出现。 */
         val loginVisible: Boolean = false,
+        /**
+         * 拉取确认窗口：已登录且会话有效时的下一步。
+         *
+         * [confirmSession] 是当前持有的会话（只为展示而留，不写回任何数据）：
+         * 姓名、学号、冷却截止时刻全在里面。倒计时由 ticker 每秒从它派生并写入
+         * [confirmCooldownSeconds]，而不是把截止时刻交给 Compose 去减——
+         * 遵守「UI 层不做任何计算」。
+         */
+        val fetchConfirmVisible: Boolean = false,
+        /** 确认窗口现在针对哪个目标（课表 / 成绩），文案与冷却都按它分路。 */
+        val confirmTarget: FetchTarget = FetchTarget.SCHEDULE,
+        val confirmSession: LoginSession? = null,
+        val confirmCooldownSeconds: Int = 0,
         val timeTableEditorVisible: Boolean = false,
         val termStartPickerVisible: Boolean = false,
         val detailBlock: CourseBlock? = null,
@@ -115,9 +140,16 @@ class ScheduleViewModel @Inject constructor(
         val poolItems: List<PublicClassSummary> = emptyList(),
         val poolError: AppError? = null,
         val importingKey: String? = null,
+
+        // 成绩：只存对话框可见性与详情选中项，成绩数据本身来自 GradesRepository 的流。
+        // 登录 / 确认 / 倒计时复用上面同一组状态，由 pendingFetchTarget 区分本次流程的目标
+        val gradesVisible: Boolean = false,
+        val gradeDetail: GradeCourse? = null,
+        /** 登录成功后该进哪个目标的确认窗口：课表选源置 SCHEDULE，成绩刷新置 GRADES。 */
+        val pendingFetchTarget: FetchTarget = FetchTarget.SCHEDULE,
     )
 
-    /** 四个仓库汇总后的快照。 */
+    /** 五个仓库汇总后的快照。 */
     private data class RepositorySnapshot(
         val schedule: Schedule?,
         val timeTables: Map<TimeTableSeason, TimeTable>,
@@ -127,6 +159,7 @@ class ScheduleViewModel @Inject constructor(
         val staggeredTimes: Boolean,
         val rememberLogin: Boolean,
         val userTermStart: LocalDate?,
+        val grades: Grades?,
     )
 
     /** [RepositorySnapshot] 中除两个开关之外的五个流，分开组合以避免超过 5 元的 `combine` 重载。 */
@@ -139,6 +172,14 @@ class ScheduleViewModel @Inject constructor(
     )
 
     private val interaction = MutableStateFlow(Interaction())
+
+    /**
+     * 拉取确认窗口的倒计时任务。
+     *
+     * 开窗时启动、关窗时取消，而不是交给 Compose 的 `LaunchedEffect`：
+     * 倒计时是状态而非展示细节，旋屏重建组合不应该重置它，对话框关掉后也不该继续跑。
+     */
+    private var cooldownTicker: Job? = null
 
     private val repositorySnapshot: Flow<RepositorySnapshot> = combine(
         combine(
@@ -153,7 +194,8 @@ class ScheduleViewModel @Inject constructor(
         settingsRepository.showWeekend,
         settingsRepository.staggeredTimes,
         settingsRepository.rememberLogin,
-    ) { base, showWeekend, staggeredTimes, rememberLogin ->
+        gradesRepository.grades,
+    ) { base, showWeekend, staggeredTimes, rememberLogin, grades ->
         RepositorySnapshot(
             schedule = base.schedule,
             timeTables = base.timeTables,
@@ -163,6 +205,7 @@ class ScheduleViewModel @Inject constructor(
             staggeredTimes = staggeredTimes,
             rememberLogin = rememberLogin,
             userTermStart = base.userTermStart,
+            grades = grades,
         )
     }.flowOn(defaultDispatcher)   // buildState 里要跑连课合并，放到后台线程
 
@@ -246,7 +289,9 @@ class ScheduleViewModel @Inject constructor(
      * 之后的登录表单与课表拉取都沿用所选的数据源。
      */
     fun requestRefresh() {
-        interaction.update { it.copy(dataSourcePickerVisible = true) }
+        interaction.update {
+            it.copy(dataSourcePickerVisible = true, pendingFetchTarget = FetchTarget.SCHEDULE)
+        }
     }
 
     /** 用户取消选择获取方式。此时不产生任何网络请求。 */
@@ -257,13 +302,16 @@ class ScheduleViewModel @Inject constructor(
     /**
      * 用户在数据源对话框里选定获取方式。
      *
-     * 登录类来源（教务系统 / 中转站）：技术设计文档 §1 要求「刷新需重新登录」，
-     * 因此这里**先丢弃旧 token**再弹登录框，哪怕上一个 token 理论上还在有效期内。
-     * 这样就不存在「用旧 token 直接拉数据」的路径。
+     * 中转站：**先查会话，不无条件重登**。已有有效会话（含从磁盘恢复的）时跳过登录，
+     * 直接进拉取确认窗口；没有会话（从未登录或已过期）才弹登录框。
+     * 会话过期时 [AuthRepository.activeSession] 会顺手清掉磁盘副本，因此不存在
+     * 「拿旧 token 碰运气」的路径。
+     *
+     * 直连教务系统：保持改造前的行为——先丢弃旧 Cookie 再弹登录框。
+     * 学校会话只有 Cookie、没有可展示的身份与冷却信息，确认窗口无从展示。
      *
      * 公共缓存池：**不登出、不弹登录框**，直接打开班级浏览并加载列表。
-     * 选池不应该把用户在其他来源已建立的会话弄没（AuthRepository 对 PUBLIC_POOL
-     * 的 logout 虽也是空操作，但这里根本不进入该路径，语义更清楚）。
+     * 选池不应该把用户在其他来源已建立的会话弄没。
      */
     fun onDataSourceSelected(source: DataSourceType) {
         if (source == DataSourceType.PUBLIC_POOL) {
@@ -277,13 +325,29 @@ class ScheduleViewModel @Inject constructor(
             loadPool()
             return
         }
-        authRepository.logout(source)
-        interaction.update {
-            it.copy(
-                pendingDataSource = source,
-                dataSourcePickerVisible = false,
-                loginVisible = true,
-            )
+
+        viewModelScope.launch {
+            val session = authRepository.activeSession(source)
+            if (session != null) {
+                interaction.update {
+                    it.copy(
+                        pendingDataSource = source,
+                        dataSourcePickerVisible = false,
+                    )
+                }
+                openFetchConfirm(session, FetchTarget.SCHEDULE)
+                return@launch
+            }
+
+            // 无有效会话：直连需清掉旧 Cookie，中转站无事可做（activeSession 已清过过期会话）
+            if (source == DataSourceType.SCHOOL_DIRECT) authRepository.logout(source)
+            interaction.update {
+                it.copy(
+                    pendingDataSource = source,
+                    dataSourcePickerVisible = false,
+                    loginVisible = true,
+                )
+            }
         }
     }
 
@@ -291,10 +355,148 @@ class ScheduleViewModel @Inject constructor(
         interaction.update { it.copy(loginVisible = false) }
     }
 
-    /** 登录对话框提交成功后回调，用刚拿到的 token 拉取课表。 */
+    /**
+     * 登录对话框提交成功后回调。
+     *
+     * **不再直接拉取课表**：登录只是建立了会话，拉不拉、什么时候拉是用户的决定。
+     * 中转站此时拿到了姓名/学号与冷却快照，正好把它们展示在确认窗口里。
+     * 直连路径拿不到会话（[AuthRepository.activeSession] 返回 null），
+     * 没有可展示的内容，因此保持旧行为：关闭登录框并立即拉取。
+     *
+     * 进哪个目标的确认窗口由 [Interaction.pendingFetchTarget] 决定：
+     * 成绩刷新流程发起的登录（必然是中转站）成功后回到成绩确认窗口。
+     */
     fun onLoginSucceeded() {
+        val source = interaction.value.pendingDataSource
+        val target = interaction.value.pendingFetchTarget
         interaction.update { it.copy(loginVisible = false) }
-        fetchSchedule()
+        viewModelScope.launch {
+            val session = authRepository.activeSession(source)
+            if (session == null) {
+                fetchSchedule()
+            } else {
+                openFetchConfirm(session, target)
+            }
+        }
+    }
+
+    /**
+     * 打开拉取确认窗口并启动倒计时。
+     *
+     * 每次打开都重新读会话，而不是复用上一次开窗时的快照：登录响应里的冷却只是
+     * 「登录那一刻」的快照，之后任何一次拉取都会重置它（数据层已记账）。
+     *
+     * @param target 课表 / 成绩。冷却倒计时读会话里对应那一路，两路各自独立计时
+     */
+    private fun openFetchConfirm(session: LoginSession, target: FetchTarget) {
+        stopCooldownTicker()
+        interaction.update {
+            it.copy(
+                fetchConfirmVisible = true,
+                confirmTarget = target,
+                confirmSession = session,
+                confirmCooldownSeconds = session.cooldownRemainingSeconds(
+                    target,
+                    clock.nowMillis(),
+                ),
+            )
+        }
+        startCooldownTicker()
+    }
+
+    /** 关闭确认窗口（取消 / 拉取成功）：倒计时到此为止，不留后台协程。 */
+    fun dismissFetchConfirm() {
+        stopCooldownTicker()
+        interaction.update {
+            it.copy(
+                fetchConfirmVisible = false,
+                confirmSession = null,
+                confirmCooldownSeconds = 0,
+            )
+        }
+    }
+
+    /**
+     * 登出：丢弃本机会话，回到登录窗口。
+     *
+     * 「丢弃」是内存与磁盘一起丢：[AuthRepository.logout] 会删掉 `session_vault.enc`，
+     * 所以重启也不会把会话捡回来（否则这个按钮等于只顶掉内存一份，重启后又能免登录）。
+     *
+     * 后端的 token **无法客户端侧撤销**（没有提供 logout / revoke 端点），
+     * 它在自己的 TTL 内技术上仍可用，只是本机不再持有它。因此本功能的准确承诺是
+     * 「不再用这个会话」而不是「这个会话已失效」。
+     *
+     * 登出**不能绕过冷却**：冷却按学号计时而不是按 token，重登后看到的仍是同一段
+     * 剩余时间（登录响应会把它重新报出来）。登出真正的用途是**换账号**：
+     * 旧账号的会话留着就会一直显示旧姓名与旧冷却。
+     */
+    fun logout() {
+        if (interaction.value.refreshing) return
+        val source = interaction.value.pendingDataSource
+        viewModelScope.launch {
+            stopCooldownTicker()
+            authRepository.logout(source)
+            // 先收确认窗口再开登录框：两个窗口互斥，不能同屏
+            interaction.update {
+                it.copy(
+                    fetchConfirmVisible = false,
+                    confirmSession = null,
+                    confirmCooldownSeconds = 0,
+                    loginVisible = true,
+                )
+            }
+            _messages.send(UiMessage(context.getString(R.string.notice_logged_out)))
+        }
+    }
+
+    /** 确认窗口的「拉取」按钮。 */
+    fun confirmFetch() {
+        when (interaction.value.confirmTarget) {
+            FetchTarget.SCHEDULE -> fetchSchedule()
+            FetchTarget.GRADES -> fetchGrades()
+        }
+    }
+
+    /**
+     * 启动每秒倒计时，**归零或窗口关闭就自行退出**。
+     *
+     * 不能写成 `while (isActive) { …; delay(…)
+  }` 这种无退出条件的循环：除了白耗设备唤醒，
+     * 它在测试里是**死锁**——`viewModelScope` 用的是 `Dispatchers.Main`，而测试把它设成了
+     * 与 `runTest` 共享同一个 `TestCoroutineScheduler` 的调度器；`runTest` 要把调度器推进到
+     * 空闲才返回，而一个无限 `delay` 循环永远不会空闲，整个 test worker 就挂在那里。
+     * 所以倒计时必须有一个自然终点：归零即停。
+     *
+     * 因此**重设冷却时必须重新调这里**：`startCooldownTicker` 对已结束的 job 会重开一个新循环
+     * （`isActive` 此时为 false），对还在跑的则空转，不会重叠。
+     */
+    private fun startCooldownTicker() {
+        if (cooldownTicker?.isActive == true) return
+        cooldownTicker = viewModelScope.launch {
+            while (isActive && interaction.value.fetchConfirmVisible) {
+                val remaining = tickCooldown()
+                if (remaining <= 0) break
+                delay(COOLDOWN_TICK_MILLIS)
+            }
+        }
+    }
+
+    private fun stopCooldownTicker() {
+        cooldownTicker?.cancel()
+        cooldownTicker = null
+    }
+
+    /** 重算一次剩余秒数并写回状态；返回最新值供调用者判断循环是否该结束。 */
+    private fun tickCooldown(): Int {
+        val current = interaction.value
+        val session = current.confirmSession ?: return 0
+        if (!current.fetchConfirmVisible) return 0
+
+        val remaining = session.cooldownRemainingSeconds(current.confirmTarget, clock.nowMillis())
+        if (remaining != current.confirmCooldownSeconds) {
+            interaction.update { it.copy(confirmCooldownSeconds = remaining) }
+        }
+        return remaining
     }
 
     private fun fetchSchedule() {
@@ -313,19 +515,58 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 拉取失败后的分派。三种处理各不相同，共同点是**都不弹 snackbar 以外的全屏提示**：
+     *
+     * - `LoginRequired`：会话已作废（且数据层已清掉磁盘副本）→ 收起确认窗口、回登录框。
+     * - `RateLimited`：冷却比本地预估的更长 → 重读会话刷新倒计时，窗口保持打开。
+     *   冷却已由 `BackendSessionManager` 按 `Retry-After` 记好，这里只是把新值推到 UI。
+     * - 其他错误：网络、上游 5xx 等 → Snackbar 报文案，窗口保持供重试。
+     */
     private suspend fun onRefreshFailed(error: AppError, dataSource: DataSourceType) {
         _messages.send(UiMessage(error.toUserMessage(context)))
-        // token 或学校会话已失效：清掉并重新引导登录
+
         if (error is AppError.LoginRequired) {
             authRepository.logout(dataSource)
-            interaction.update { it.copy(loginVisible = true) }
+            stopCooldownTicker()
+            interaction.update {
+                it.copy(
+                    fetchConfirmVisible = false,
+                    confirmSession = null,
+                    confirmCooldownSeconds = 0,
+                    loginVisible = true,
+                )
+            }
+            return
+        }
+
+        if (error is AppError.RateLimited) {
+            // 本地预估被服务端纠正：拿回带新冷却的会话重新倒数。
+            // 必须重开 ticker：上一轮倒计时很可能已经归零并自行结束了（否则按钮不会可点，
+            // 也就不会有这一发 429）
+            val refreshed = authRepository.activeSession(dataSource)
+            if ((refreshed != null) && interaction.value.fetchConfirmVisible) {
+                interaction.update {
+                    it.copy(
+                        confirmSession = refreshed,
+                        confirmCooldownSeconds = refreshed.cooldownRemainingSeconds(
+                            it.confirmTarget,
+                            clock.nowMillis(),
+                        ),
+                    )
+                }
+                startCooldownTicker()
+            }
         }
     }
 
     /**
      * 拉取成功：整学期一次取回，不存在「部分周失败」，因此只报一条更新周数的提示。
+     *
+     * 确认窗口在此关闭：目标已达成，继续留着只会让人误以为还要做点什么。
      */
     private suspend fun onRefreshSucceeded(result: RefreshResult.Success) {
+        dismissFetchConfirm()
         _messages.send(
             UiMessage(context.getString(R.string.notice_refresh_success, result.schedule.totalWeeks)),
         )
@@ -350,6 +591,91 @@ class ScheduleViewModel @Inject constructor(
                 ),
                 actionLabel = context.getString(R.string.notice_term_start_action),
                 onAction = { showTermStartPicker() },
+            ),
+        )
+    }
+
+    // endregion
+
+    // region 成绩
+
+    /** 打开成绩对话框（溢出菜单「成绩」）。只展示缓存，不产生任何网络请求。 */
+    fun openGrades() {
+        interaction.update { it.copy(gradesVisible = true) }
+    }
+
+    /** 关闭成绩对话框。登录 / 确认窗口若还开着，由它们自己的关闭路径处理。 */
+    fun dismissGrades() {
+        interaction.update { it.copy(gradesVisible = false, gradeDetail = null) }
+    }
+
+    /** 点开一条成绩记录的详情。 */
+    fun showGradeDetail(course: GradeCourse) {
+        interaction.update { it.copy(gradeDetail = course) }
+    }
+
+    fun dismissGradeDetail() {
+        interaction.update { it.copy(gradeDetail = null) }
+    }
+
+    /**
+     * 成绩对话框的「刷新成绩」。
+     *
+     * 成绩只有中转站一条来源，不弹数据源选择：直接以 BACKEND 查会话分流——
+     * 有效会话（含磁盘恢复的）→ 成绩确认窗口；没有 → 登录框。
+     * 成绩对话框全程保持打开（垫在下层），拉取成功后由仓库流自动更新。
+     *
+     * 登录 / 确认 / 倒计时 / 登出全部复用课表那套机器，
+     * 差异只在 [Interaction.pendingFetchTarget] 与真正的拉取动作。
+     */
+    fun requestGradesRefresh() {
+        if (interaction.value.refreshing) return
+        interaction.update {
+            it.copy(
+                pendingDataSource = DataSourceType.BACKEND,
+                pendingFetchTarget = FetchTarget.GRADES,
+            )
+        }
+        viewModelScope.launch {
+            val session = authRepository.activeSession(DataSourceType.BACKEND)
+            if (session != null) {
+                openFetchConfirm(session, FetchTarget.GRADES)
+            } else {
+                interaction.update { it.copy(loginVisible = true) }
+            }
+        }
+    }
+
+    /**
+     * 拉取全部学期成绩。失败分派复用 [onRefreshFailed]：
+     * 它按 `confirmTarget` 读冷却、按 `pendingDataSource` 清会话，对 GRADES 天然正确
+     * （401 回登录框、429 按 Retry-After 重接倒计时、其余 Snackbar 报错）。
+     */
+    private fun fetchGrades() {
+        if (interaction.value.refreshing) return
+        viewModelScope.launch {
+            interaction.update { it.copy(refreshing = true) }
+            try {
+                when (val result = gradesRepository.refresh()) {
+                    is GradesRefreshResult.Failure ->
+                        onRefreshFailed(result.error, DataSourceType.BACKEND)
+                    is GradesRefreshResult.Success -> onGradesRefreshSucceeded(result)
+                }
+            } finally {
+                interaction.update { it.copy(refreshing = false) }
+            }
+        }
+    }
+
+    /**
+     * 拉取成功：关确认窗口，成绩对话框留在原地——仓库流已发射新缓存，
+     * 内容自动更新，用户直接看到新成绩。只补一条 Snackbar 报记录数。
+     */
+    private suspend fun onGradesRefreshSucceeded(result: GradesRefreshResult.Success) {
+        dismissFetchConfirm()
+        _messages.send(
+            UiMessage(
+                context.getString(R.string.notice_grades_refresh_success, result.grades.courseCount),
             ),
         )
     }
@@ -602,6 +928,7 @@ class ScheduleViewModel @Inject constructor(
                     selectedDay = null,
                 )
             }
+            stopCooldownTicker()
             _messages.send(UiMessage(context.getString(R.string.notice_sample_loaded)))
             maybePromptTermStart()
         }
@@ -660,6 +987,11 @@ class ScheduleViewModel @Inject constructor(
             refreshing = ui.refreshing,
             dataSourcePickerVisible = ui.dataSourcePickerVisible,
             loginVisible = ui.loginVisible,
+            fetchConfirmVisible = ui.fetchConfirmVisible,
+            confirmTarget = ui.confirmTarget,
+            confirmName = ui.confirmSession?.name,
+            confirmStudentId = ui.confirmSession?.studentId,
+            confirmCooldownSeconds = ui.confirmCooldownSeconds,
             timeTableEditorVisible = ui.timeTableEditorVisible,
             termStartPickerVisible = ui.termStartPickerVisible,
             detailBlock = ui.detailBlock,
@@ -669,11 +1001,19 @@ class ScheduleViewModel @Inject constructor(
             poolItems = ui.poolItems,
             poolError = ui.poolError,
             importingKey = ui.importingKey,
+            grades = snapshot.grades,
+            gradesVisible = ui.gradesVisible,
+            // 服务端按学期升序下发；展示最新学期在前，倒序在这里派生（UI 无计算原则）
+            gradesTermsNewestFirst = snapshot.grades?.terms?.asReversed() ?: emptyList(),
+            gradeDetail = ui.gradeDetail,
         )
     }
 
     private companion object {
         /** 退到后台后保持上游订阅 5 秒，避免旋屏时重新读盘。 */
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** 确认窗口的冷却倒数频率。一秒一次足够：秒级数字不需要更细的粒度。 */
+        const val COOLDOWN_TICK_MILLIS = 1_000L
     }
 }

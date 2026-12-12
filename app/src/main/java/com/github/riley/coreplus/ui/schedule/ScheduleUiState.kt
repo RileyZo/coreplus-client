@@ -2,6 +2,10 @@ package com.github.riley.coreplus.ui.schedule
 
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.FetchTarget
+import com.github.riley.coreplus.domain.model.GradeCourse
+import com.github.riley.coreplus.domain.model.GradeTerm
+import com.github.riley.coreplus.domain.model.Grades
 import com.github.riley.coreplus.domain.model.PublicClassSummary
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
@@ -116,6 +120,31 @@ data class ScheduleUiState(
 
     /** 显示登录表单，只有在 [dataSourcePickerVisible] 选定获取方式后才会打开。 */
     val loginVisible: Boolean = false,
+
+    /**
+     * 显示拉取确认窗口（已登录且会话有效）。
+     *
+     * 与 [loginVisible] 互斥：中转站有可用会话时不再弹登录框，而是直接到这里；
+     * [com.github.riley.coreplus.ui.login.FetchConfirmDialog] 展示身份与冷却倒计时。
+     */
+    val fetchConfirmVisible: Boolean = false,
+
+    /** 确认窗口现在确认的是哪个目标（课表 / 成绩）。 */
+    val confirmTarget: FetchTarget = FetchTarget.SCHEDULE,
+
+    /** 会话里的姓名，后端未下发时为 null（对话框会退化为只显示学号）。 */
+    val confirmName: String? = null,
+
+    /** 会话里的学号。 */
+    val confirmStudentId: String? = null,
+
+    /**
+     * 距下一次可拉取还剩多少秒，`0` = 现在就能拉。
+     *
+     * 由 ViewModel 每秒从会话的冷却截止时刻派生，**不是 UI 算的**：
+     * 倒计时归零时状态变化会重组对话框并重新启用拉取按钮。
+     */
+    val confirmCooldownSeconds: Int = 0,
     val timeTableEditorVisible: Boolean = false,
     val termStartPickerVisible: Boolean = false,
 
@@ -143,6 +172,23 @@ data class ScheduleUiState(
 
     /** 用户选择的数据源类型，用于登录和拉取课表。 */
     val pendingDataSource: DataSourceType = DataSourceType.SCHOOL_DIRECT,
+
+    /** 本地缓存的全部学期成绩；null 表示无缓存（成绩对话框展示空态）。 */
+    val grades: Grades? = null,
+
+    /** 显示成绩对话框（溢出菜单「成绩」入口）。 */
+    val gradesVisible: Boolean = false,
+
+    /**
+     * 按学期倒序（最新在前）的成绩分组。
+     *
+     * 服务端按学期升序下发，缓存保持原序；展示顺序在 ViewModel 里派生，
+     * Composable 直接渲染（UI 无计算原则）。
+     */
+    val gradesTermsNewestFirst: List<GradeTerm> = emptyList(),
+
+    /** 非 null 时显示成绩详情对话框。 */
+    val gradeDetail: GradeCourse? = null,
 ) {
 
     /** 是否已有缓存，决定首屏显示引导态还是课表（技术设计文档 §5）。 */

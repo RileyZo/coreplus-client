@@ -6,6 +6,8 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.Grades
+import com.github.riley.coreplus.domain.model.LoginSession
 import com.github.riley.coreplus.domain.model.Schedule
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
@@ -14,6 +16,8 @@ import com.github.riley.coreplus.domain.model.TimeTableSeason
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CaptchaResult
 import com.github.riley.coreplus.domain.repository.CredentialVault
+import com.github.riley.coreplus.domain.repository.GradesRefreshResult
+import com.github.riley.coreplus.domain.repository.GradesRepository
 import com.github.riley.coreplus.domain.repository.LoginCredentials
 import com.github.riley.coreplus.domain.repository.PoolListResult
 import com.github.riley.coreplus.domain.repository.RefreshResult
@@ -21,6 +25,7 @@ import com.github.riley.coreplus.domain.repository.RememberedLogin
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
+import com.github.riley.coreplus.domain.time.SessionClock
 import com.github.riley.coreplus.ui.common.UiMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +70,9 @@ class ScheduleViewModelCredentialsTest {
     private val settings = FakeSettingsRepository()
     private val vault = FakeCredentialVault()
 
+    /** 冻结时钟：本文件不断言倒计时，但 ViewModel 构造需要它。 */
+    private val clock = SessionClock { 1_700_000_000_000L }
+
     private lateinit var viewModel: ScheduleViewModel
     private val notices = mutableListOf<UiMessage>()
 
@@ -75,10 +83,12 @@ class ScheduleViewModelCredentialsTest {
         Dispatchers.setMain(dispatcher)
         viewModel = ScheduleViewModel(
             scheduleRepository = FakeScheduleRepository(),
+            gradesRepository = FakeGradesRepository(),
             timeTableRepository = FakeTimeTableRepository(),
             settingsRepository = settings,
             authRepository = FakeAuthRepository(),
             credentialVault = vault,
+            clock = clock,
             context = context,
             defaultDispatcher = dispatcher,
         )
@@ -213,6 +223,13 @@ class ScheduleViewModelCredentialsTest {
     }
 
     /** 空内容即可：[ScheduleViewModel.buildState] 拿不到时会回退到 `TimeTableDefaults`。 */
+    private class FakeGradesRepository : GradesRepository {
+        override val grades: Flow<Grades?> = MutableStateFlow(null)
+        override suspend fun cached(): Grades? = null
+        override suspend fun refresh(): GradesRefreshResult =
+            GradesRefreshResult.Failure(AppError.Unreachable)
+    }
+
     private class FakeTimeTableRepository : TimeTableRepository {
         override val selectedSeason: Flow<TimeTableSeason> = MutableStateFlow(TimeTableSeason.SUMMER)
         override val timeTables: Flow<Map<TimeTableSeason, TimeTable>> =
@@ -235,8 +252,10 @@ class ScheduleViewModelCredentialsTest {
             CaptchaResult.Failure(AppError.MalformedResponse)
 
         override suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError? = null
-        override fun logout(source: DataSourceType) = Unit
-        override fun hasToken(source: DataSourceType) = false
+        override suspend fun logout(source: DataSourceType) = Unit
+
+        /** 本测试只跑凭据路径，不碰拉取流程：没有会话即可。 */
+        override suspend fun activeSession(source: DataSourceType): LoginSession? = null
     }
 
     // endregion

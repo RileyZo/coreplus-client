@@ -39,9 +39,12 @@ import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.Weekday
 import com.github.riley.coreplus.domain.schedule.CourseBlock
 import com.github.riley.coreplus.ui.common.UiMessage
+import com.github.riley.coreplus.ui.grades.GradeDetailDialog
+import com.github.riley.coreplus.ui.grades.GradesDialog
 import com.github.riley.coreplus.ui.schedule.list.ScheduleDayBar
 import com.github.riley.coreplus.ui.schedule.list.ScheduleList
 import com.github.riley.coreplus.ui.login.DataSourceSelectionDialog
+import com.github.riley.coreplus.ui.login.FetchConfirmDialog
 import com.github.riley.coreplus.ui.login.LoginDialog
 import com.github.riley.coreplus.ui.login.LoginViewModel
 import com.github.riley.coreplus.ui.schedule.table.ScheduleTable
@@ -131,6 +134,7 @@ fun ScheduleScreen(
                 onSelectWeek = viewModel::selectWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
+                onOpenGrades = viewModel::openGrades,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -175,6 +179,26 @@ fun ScheduleScreen(
 
     // region 对话框
 
+    // 成绩对话框先渲染：登录 / 确认窗口叠在它之上（后组合的 Dialog 在上层），
+    // 拉取成功后它留在原地，由仓库流自动更新内容
+    if (state.gradesVisible) {
+        GradesDialog(
+            grades = state.grades,
+            termsNewestFirst = state.gradesTermsNewestFirst,
+            refreshing = state.refreshing,
+            onRefresh = viewModel::requestGradesRefresh,
+            onCourseClick = viewModel::showGradeDetail,
+            onDismissRequest = viewModel::dismissGrades,
+        )
+    }
+
+    state.gradeDetail?.let { course ->
+        GradeDetailDialog(
+            course = course,
+            onDismissRequest = viewModel::dismissGradeDetail,
+        )
+    }
+
     if (state.dataSourcePickerVisible) {
         DataSourceSelectionDialog(
             onDismissRequest = viewModel::dismissDataSourcePicker,
@@ -188,6 +212,21 @@ fun ScheduleScreen(
             onDismissRequest = viewModel::dismissLogin,
             onLoginSucceeded = viewModel::onLoginSucceeded,
             viewModel = loginViewModel,
+        )
+    }
+
+    // 已登录且会话有效：不进登录框，而是到这里确认。与 loginVisible 互斥，
+    // 但认证失败时 ViewModel 会先收起本窗口再开登录框，两者不会同屏
+    if (state.fetchConfirmVisible) {
+        FetchConfirmDialog(
+            target = state.confirmTarget,
+            name = state.confirmName,
+            studentId = state.confirmStudentId,
+            cooldownSeconds = state.confirmCooldownSeconds,
+            fetching = state.refreshing,
+            onConfirm = viewModel::confirmFetch,
+            onLogout = viewModel::logout,
+            onDismissRequest = viewModel::dismissFetchConfirm,
         )
     }
 
@@ -421,7 +460,7 @@ private fun Modifier.swipeToSwitchPage(
 /**
  * 无缓存时的引导态（技术设计文档 §3：缓存存在性决定首屏）。
  *
- * 按钮不直接开登录表单，而是先让用户选择获取方式（中转站 / 直连教务系统）。
+ * 按钮不直接开登录表单，而是先让用户选择获取方式（中转站 / 直连教务系统 / 公共池）。
  */
 @Composable
 private fun NoCacheState(onFetchSchedule: () -> Unit) {

@@ -55,9 +55,13 @@ import javax.inject.Inject
  *
  * 学校直连模式不使用 captchaId（会话由 cookie 维持），但验证码仍然是一次性的。
  *
- * ## 凭据何时落盘
+ * ## 凭据与会话何时落盘
  *
- * token/cookie 始终只存内存单例，从不落盘（技术设计文档 §1）。
+ * 两者走不同的仓库，受不同的规则管：
+ * - **后端会话（token）无条件落盘**：登录成功后由 `BackendSessionManager` 写入
+ *   `session_vault.enc`，**不受本页那个复选框影响**（技术设计文档 §6.8）。
+ *   token 是登录结果而不是可拿去登录的凭据，所以关掉「记住账号和密码」不应作废已建立的会话。
+ * - **学校 Cookie 仍只存内存**，进程被回收即消失。
  *
  * 学号与密码默认也只存在于 [state]（[clear] 在对话框关闭时重置整个状态），
  * 但用户可以在表单里勾选「记住账号和密码」：
@@ -230,7 +234,11 @@ class LoginViewModel @Inject constructor(
         state.update { it.copy(passwordVisible = !it.passwordVisible) }
     }
 
-    /** 提交登录。成功后置 [LoginUiState.loginSucceeded]，由 UI 层关闭对话框并触发课表拉取。 */
+    /**
+     * 提交登录。成功后置 [LoginUiState.loginSucceeded]，由 UI 层关闭对话框。
+     *
+     * 本方法**不会顺带拉取课表**：拉取发生在确认窗口里用户按下按钮之后。
+     */
     fun submit() {
         val current = state.value
         if (current.submitting) return

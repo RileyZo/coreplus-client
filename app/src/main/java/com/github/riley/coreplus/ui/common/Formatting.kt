@@ -5,6 +5,7 @@ import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.floor
 
 /**
  * 界面文案用的日期时间格式。
@@ -38,5 +39,12 @@ fun LocalDate.display(): String = format(Formatting.FULL_DATE)
 
 /** 格式化为 `08:00`。 */
 fun LocalTime.display(): String = format(Formatting.TIME)
+
+/**
+ * 学分 / 绩点等数值的展示：整数值去掉小数位（`3.0` → `3`），
+ * 非整数原样保留（`2.46` → `2.46`）。上游学分可能带 0.5，不能一律取整。
+ */
+fun Double.display(): String =
+    if (isFinite() && this == floor(this)) toLong().toString() else toString()
 
 

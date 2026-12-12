@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.LoginSession
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.domain.repository.AuthRepository
@@ -268,9 +269,10 @@ class LoginViewModelTest {
             return loginError
         }
 
-        override fun logout(source: DataSourceType) = Unit
+        // 本文件只跑凭据与表单路径，不关心会话：空内容即可
+        override suspend fun logout(source: DataSourceType) = Unit
 
-        override fun hasToken(source: DataSourceType) = false
+        override suspend fun activeSession(source: DataSourceType): LoginSession? = null
     }
 
     private class FakeSettingsRepository : SettingsRepository {

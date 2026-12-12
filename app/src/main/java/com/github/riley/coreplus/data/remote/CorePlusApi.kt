@@ -3,14 +3,17 @@ package com.github.riley.coreplus.data.remote
 import android.util.Log
 import com.github.riley.coreplus.data.remote.dto.ApiErrorDto
 import com.github.riley.coreplus.data.remote.dto.CaptchaResponseDto
+import com.github.riley.coreplus.data.remote.dto.GradesResponseDto
 import com.github.riley.coreplus.data.remote.dto.LoginRequestDto
 import com.github.riley.coreplus.data.remote.dto.LoginResponseDto
 import com.github.riley.coreplus.data.remote.dto.PoolEntryResponseDto
 import com.github.riley.coreplus.data.remote.dto.PoolListResponseDto
 import com.github.riley.coreplus.data.remote.dto.ScheduleResponseDto
+import com.github.riley.coreplus.data.session.BackendSessionManager
 import com.github.riley.coreplus.di.ApplicationJson
 import com.github.riley.coreplus.di.CorePlusHttpClient
 import com.github.riley.coreplus.domain.error.AppError
+import com.github.riley.coreplus.domain.model.FetchTarget
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.get
@@ -45,7 +48,8 @@ import kotlin.coroutines.cancellation.CancellationException
  *    统一翻译成 [AppError]，Repository 层因此不需要写 try/catch。
  * 2. **不用 `expectSuccess = true`**。Ktor 的自动校验会在读 body 之前就抛异常，
  *    导致拿不到后端的错误信封（`{code, message}`）。这里手动检查状态码，
- *    保证错误响应体一定能被读到并解析出 `code`——客户端要靠它决定「是否自动换验证码」。
+ *    保证错误响应体一定能被读到并解析出 `code`——客户端要靠它决定「是否自动换验证码」，
+ *    而 `429` 的 `Retry-After` 头的正是刷新倒计时的权威来源。
  * 3. **协程取消必须原样抛出**，不能被 catch 成网络错误，否则界面会卡在加载态。
  *
  * 响应体用 [Json] 手动解码而非 `response.body()`，一是为了与本地缓存共用同一套 `Json` 配置
@@ -57,37 +61,18 @@ import kotlin.coroutines.cancellation.CancellationException
 class CorePlusApi @Inject constructor(
     @CorePlusHttpClient private val client: HttpClient,
     @ApplicationJson private val json: Json,
+    private val sessionManager: BackendSessionManager,
 ) {
 
     /**
-     * 当前 token；null 表示尚未登录或已失效。
+     * 会话由 [BackendSessionManager] 持有，本类不再存储任何凭据。
      *
-     * 技术设计文档 §1：**token 有效期约 1 小时，不缓存**。因此这里刻意
-     * **不使用** DataStore、SharedPreferences 或文件——只有一个 `@Volatile` 字段。
-     * 进程被系统回收后 token 自然消失，下次启动必然走重新登录，正是设计要求的行为。
-     *
-     * token 的本质是后端所持「已认证学校会话」的句柄，
-     * 客户端不解析它的内容，只负责原样带上 `Authorization: Bearer`。
+     * 改造前这里是一个 `@Volatile private var token`；现在 token 连同姓名、学号、
+     * 过期时刻与两份冷却截止时刻一起被存成一个
+     * [com.github.riley.coreplus.domain.model.LoginSession]，并且**加密落盘**
+     * （技术设计文档 §1 已随中转站改为纯冷却而修订）。本类只做三件事：
+     * 取 token 拼 `Authorization`、发请求、把拉取结果回写给会话的冷却记账。
      */
-    @Volatile
-    private var token: String? = null
-
-    /** 是否持有可用 token。 */
-    val hasToken: Boolean get() = !token.isNullOrBlank()
-
-    /** 写入新 token，替换旧值。 */
-    fun updateToken(newToken: String?) {
-        token = newToken?.takeIf { it.isNotBlank() }
-    }
-
-    /**
-     * 清空 token。
-     *
-     * 调用时机：刷新流程开始时、收到任何 401 时、用户主动登出时。
-     */
-    fun clearToken() {
-        token = null
-    }
 
     /** `GET /api/auth/captcha`。 */
     suspend fun fetchCaptcha(): ApiResult<CaptchaResponseDto> =
@@ -97,6 +82,9 @@ class CorePlusApi @Inject constructor(
      * `POST /api/auth/login`。
      *
      * 请求体含明文密码，日志层已把本请求整体过滤掉（见 `di/NetworkModule`）。
+     * 本方法**不写会话**——响应里的姓名/学号/冷却字段需要换算成绝对时刻，
+     * 那是 `AuthRepositoryImpl` 的职责（它持有
+     * [com.github.riley.coreplus.domain.time.SessionClock]）。
      */
     suspend fun login(request: LoginRequestDto): ApiResult<LoginResponseDto> =
         execute(LoginResponseDto.serializer()) { httpClient ->
@@ -109,23 +97,60 @@ class CorePlusApi @Inject constructor(
     /**
      * `GET /api/schedule`。
      *
-     * 使用内部持有的 token，无需外部传入。token 不存在时返回 [AppError.LoginRequired]。
+     * token 由内部会话提供，无需外部传入。没有有效会话时直接返回
+     * [AppError.LoginRequired]，不发请求（避开一次必然的 401）。
+     *
+     * 返回后调 [BackendSessionManager.noteFetchOutcome] 记账：服务端把刷新冷却
+     * 按学号计时，**一次真实发往上游的请求（无论成败）都会重置它**，
+     * 客户端必须跟着记账，否则下一次确认窗口会给出过于乐观的倒计时。
      */
     suspend fun fetchSchedule(): ApiResult<ScheduleResponseDto> {
-        val currentToken = token ?: return ApiResult.Error(
+        val session = sessionManager.current()
+        val currentToken = session?.token ?: return ApiResult.Error(
             AppError.LoginRequired(AppError.LoginRequired.Reason.NO_TOKEN),
         )
-        return execute(ScheduleResponseDto.serializer()) { httpClient ->
+        val result = execute(ScheduleResponseDto.serializer()) { httpClient ->
             httpClient.get(ApiConfig.scheduleUrl) {
                 header(HttpHeaders.Authorization, "Bearer $currentToken")
             }
         }
+        sessionManager.noteFetchOutcome(
+            target = FetchTarget.SCHEDULE,
+            error = (result as? ApiResult.Error)?.error,
+        )
+        return result
+    }
+
+    /**
+     * `GET /grades`：全部学期成绩。
+     *
+     * 与 [fetchSchedule] 完全同构：无会话不发请求（避开必然的 401），
+     * 返回后按 [FetchTarget.GRADES] 记账冷却——成绩与课表**各自独立计时**，
+     * 一次成绩拉取不影响课表的冷却，反之亦然。
+     *
+     * 错误码与课表共用同一批（契约见 `grades.md`），[httpError] 现有映射全覆盖。
+     */
+    suspend fun fetchGrades(): ApiResult<GradesResponseDto> {
+        val session = sessionManager.current()
+        val currentToken = session?.token ?: return ApiResult.Error(
+            AppError.LoginRequired(AppError.LoginRequired.Reason.NO_TOKEN),
+        )
+        val result = execute(GradesResponseDto.serializer()) { httpClient ->
+            httpClient.get(ApiConfig.gradesUrl) {
+                header(HttpHeaders.Authorization, "Bearer $currentToken")
+            }
+        }
+        sessionManager.noteFetchOutcome(
+            target = FetchTarget.GRADES,
+            error = (result as? ApiResult.Error)?.error,
+        )
+        return result
     }
 
     /**
      * `GET /schedule/pool`：公共缓存池班级列表。
      *
-     * **不带 `Authorization`**，也不检查 [token]：池的存在就是让未登录用户
+     * **不带 `Authorization`**，也不读会话：池的存在就是让未登录用户
      * 也能看课表（API 文档 §1）。池为空也回 200 + 空数组，不是错误。
      */
     suspend fun fetchPoolList(): ApiResult<PoolListResponseDto> =

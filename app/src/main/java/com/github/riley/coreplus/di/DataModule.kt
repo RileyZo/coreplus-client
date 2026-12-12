@@ -3,15 +3,21 @@ package com.github.riley.coreplus.di
 import com.github.riley.coreplus.data.local.AndroidKeystoreKeyProvider
 import com.github.riley.coreplus.data.local.CredentialKeyProvider
 import com.github.riley.coreplus.data.local.CredentialVaultImpl
+import com.github.riley.coreplus.data.local.SessionVaultImpl
 import com.github.riley.coreplus.data.repository.AuthRepositoryImpl
+import com.github.riley.coreplus.data.repository.GradesRepositoryImpl
 import com.github.riley.coreplus.data.repository.ScheduleRepositoryImpl
 import com.github.riley.coreplus.data.repository.SettingsRepositoryImpl
 import com.github.riley.coreplus.data.repository.TimeTableRepositoryImpl
+import com.github.riley.coreplus.data.session.SystemSessionClock
 import com.github.riley.coreplus.domain.repository.AuthRepository
 import com.github.riley.coreplus.domain.repository.CredentialVault
+import com.github.riley.coreplus.domain.repository.GradesRepository
 import com.github.riley.coreplus.domain.repository.ScheduleRepository
+import com.github.riley.coreplus.domain.repository.SessionVault
 import com.github.riley.coreplus.domain.repository.SettingsRepository
 import com.github.riley.coreplus.domain.repository.TimeTableRepository
+import com.github.riley.coreplus.domain.time.SessionClock
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -73,6 +79,11 @@ abstract class RepositoryModule {
     @Singleton
     abstract fun bindScheduleRepository(impl: ScheduleRepositoryImpl): ScheduleRepository
 
+    /** 成绩仓库。单例理由同课表：Mutex 与内存镜像必须全局唯一。 */
+    @Binds
+    @Singleton
+    abstract fun bindGradesRepository(impl: GradesRepositoryImpl): GradesRepository
+
     @Binds
     @Singleton
     abstract fun bindTimeTableRepository(impl: TimeTableRepositoryImpl): TimeTableRepository
@@ -92,6 +103,21 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCredentialVault(impl: CredentialVaultImpl): CredentialVault
+
+    /**
+     * 会话存储。同样**必须单例**：它与 [bindCredentialVault] 复用同一个
+     * [CredentialKeyProvider]（同一个 Keystore 别名），多实例会在同一个文件上并发写。
+     */
+    @Binds
+    @Singleton
+    abstract fun bindSessionVault(impl: SessionVaultImpl): SessionVault
+
+    /**
+     * 会话与冷却用的时钟。抽成接口只为可测性，见 [SessionClock] 的文档。
+     */
+    @Binds
+    @Singleton
+    abstract fun bindSessionClock(impl: SystemSessionClock): SessionClock
 
     /**
      * 密钥提供者同样单例，但生产代码只有一个实现；

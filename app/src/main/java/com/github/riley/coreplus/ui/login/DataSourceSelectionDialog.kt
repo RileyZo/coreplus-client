@@ -39,8 +39,10 @@ import com.github.riley.coreplus.domain.model.DataSourceType
  * - 从中转站获取（不需要校园网，速度慢）
  * - 从公共缓存池获取（无需登录，浏览并导入同学共享的班级课表）
  *
- * 前两种选择后立即切换到登录表单并开始请求验证码；
- * 缓存池**不走登录**，由 ViewModel 直接打开班级浏览对话框。
+ * 三种选择的下一步各不相同（分流在 `ScheduleViewModel.onDataSourceSelected`）：
+ * - 教务系统直连：总是进登录表单（学校 Cookie 不落盘，每次刷新重新登录）
+ * - 中转站：**已有有效会话时跳过登录**，直接进 `FetchConfirmDialog`；没有才进登录表单
+ * - 公共缓存池：**不走登录**，由 ViewModel 直接打开班级浏览对话框
  */
 @Composable
 fun DataSourceSelectionDialog(

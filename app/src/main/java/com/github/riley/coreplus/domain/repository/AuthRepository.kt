@@ -2,19 +2,26 @@ package com.github.riley.coreplus.domain.repository
 
 import com.github.riley.coreplus.domain.error.AppError
 import com.github.riley.coreplus.domain.model.DataSourceType
+import com.github.riley.coreplus.domain.model.LoginSession
 
 /**
- * 认证仓库：验证码获取 + 登录。
+ * 认证仓库：验证码获取 + 登录 + 会话查询。
  *
  * 学校教务系统是两段式的
  * （先取验证码图片、再连同账号密码一起提交），后端代为持有学校会话，
  * 并把该会话的句柄以 token 形式下发。
  *
- * **会话凭据从不落盘**（技术设计文档 §1）：token 与学校 Cookie 只存内存单例，进程被回收即消失。
+ * ## 两个来源的会话存法不同
+ *
+ * - [DataSourceType.BACKEND]：会话是 `Bearer token`，**加密落盘**（`session_vault.enc`）。
+ *   后端把刷新冷却改为按**学号**计时后，重新登录并不会重置冷却，
+ *   因此「重启就丢会话」只剩代价没有收益。完整理由见 [SessionVault]。
+ * - [DataSourceType.SCHOOL_DIRECT]：会话是学校 Cookie，**仍只存内存**。它没有可展示的
+ *   身份信息与冷却概念，直连路径保持原有的「每次刷新重新登录」。
  *
  * 学号与密码**默认也不落盘**（只存在于 Compose 状态、对话框关闭即清空），
  * 但用户显式勾选「记住账号和密码」后会走 [CredentialVault]：那是另一套代码负责的
- * Keystore 加密存储，与本仓库无关，也不会延长任何会话凭据的存活时间。
+ * Keystore 加密存储，与本仓库无关，也不会延长任何会话的存活时间。
  */
 interface AuthRepository {
 
@@ -27,19 +34,34 @@ interface AuthRepository {
     suspend fun captcha(source: DataSourceType): CaptchaResult
 
     /**
-     * 提交登录。成功后会话凭据（token 或 cookie）被写入对应数据源，
-     * 之后 [ScheduleRepository.refresh] 才能工作。
+     * 提交登录。
+     *
+     * 成功时会话被写入对应数据源（[DataSourceType.BACKEND] 还会同时落盘），
+     * 之后 [activeSession] 能读到它，[ScheduleRepository.refresh] 才能工作。
+     *
+     * 本方法**不会顺带拉取任何数据**：登录成功不等于用户要拉数据，
+     * 中间隔一道拉取确认窗口（姓名/学号 + 冷却倒计时）。
      *
      * @param source 数据来源，必须与 [captcha] 调用时一致
      * @return 失败原因；成功时返回 null
      */
     suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError?
 
-    /** 清空指定数据源的会话凭据。刷新流程开始时与收到认证失败时调用。 */
-    fun logout(source: DataSourceType)
+    /**
+     * 当前可用会话，无有效会话时返回 null。
+     *
+     * 这是拉取流程的**入口判定**：非 null → 直接进拉取确认窗口；null → 先走登录窗口。
+     * 实现会在必要时从磁盘恢复，并把已过期的会话就地丢弃（含磁盘副本），
+     * 因此调用方不需要自己算过期。
+     *
+     * 只对 [DataSourceType.BACKEND] 返回值；[DataSourceType.SCHOOL_DIRECT] 永远返回 null
+     * （学校会话只有 Cookie、没有可展示的身份与冷却信息），
+     * [DataSourceType.PUBLIC_POOL] 同样为 null（全程匿名）。
+     */
+    suspend fun activeSession(source: DataSourceType): LoginSession?
 
-    /** 指定数据源是否已有可用会话凭据。 */
-    fun hasToken(source: DataSourceType): Boolean
+    /** 丢弃指定数据源的会话凭据（含磁盘副本）。用户主动登出、认证失败、登录前置清理时调用。 */
+    suspend fun logout(source: DataSourceType)
 }
 
 /**

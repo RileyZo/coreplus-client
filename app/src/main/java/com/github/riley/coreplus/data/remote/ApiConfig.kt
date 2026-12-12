@@ -27,6 +27,9 @@ object ApiConfig {
     /** `GET` 获取整学期课表。 */
     const val PATH_SCHEDULE: String = "schedule"
 
+    /** `GET` 获取全部学期成绩（需 `Authorization`，契约见 `grades.md`）。 */
+    const val PATH_GRADES: String = "grades"
+
     /**
      * `GET` 公共课表缓存池列表（匿名）。
      *
@@ -58,6 +61,7 @@ object ApiConfig {
     val captchaUrl: String get() = url(PATH_CAPTCHA)
     val loginUrl: String get() = url(PATH_LOGIN)
     val scheduleUrl: String get() = url(PATH_SCHEDULE)
+    val gradesUrl: String get() = url(PATH_GRADES)
     val poolUrl: String get() = url(PATH_SCHEDULE_POOL)
 
     /**

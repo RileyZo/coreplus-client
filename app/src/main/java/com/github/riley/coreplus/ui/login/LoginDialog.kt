@@ -52,7 +52,11 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.DataSourceType
 
 /**
- * 登录窗口（技术设计文档 §6：刷新需重新登录）。
+ * 登录窗口。
+ *
+ * **本窗口只建立会话，不拉数据**：登录按钮过去同时是拉取按钮（文案「登录并拉取课表」），
+ * 现在提交成功后交给 [FetchConfirmDialog] 确认（技术设计文档 §6.8）。
+ * 只有中转站会进确认窗口：学校直连拿不到姓名与冷却信息，[onLoginSucceeded] 那里会直接拉取。
  *
  * 用 [Dialog] 而不是独立页面：内容只有三个输入框，弹窗口比压入一个新页面更轻，
  * 也不需要引入导航库。
@@ -231,7 +235,11 @@ fun LoginDialog(
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.login_submitting))
                         } else {
-                            Text(stringResource(R.string.login_submit))
+                            Text(
+                                text = if (dataSource == DataSourceType.SCHOOL_DIRECT)
+                                    stringResource(R.string.login_submit_and_fetch)
+                                else stringResource(R.string.login_submit)
+                            )
                         }
                     }
                 }

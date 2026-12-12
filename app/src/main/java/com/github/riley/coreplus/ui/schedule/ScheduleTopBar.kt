@@ -72,6 +72,7 @@ fun ScheduleTopBar(
     onSelectWeek: (Int) -> Unit,
     onOpenTermStartPicker: () -> Unit,
     onLoadSample: () -> Unit,
+    onOpenGrades: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -165,6 +166,23 @@ fun ScheduleTopBar(
                             )
                         },
                         onClick = onToggleStaggeredTimes,
+                    )
+
+                    // 成绩：展示持久化缓存的全部学期成绩，刷新走登录 / 确认流程
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.schedule_grades)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_grades),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenGrades()
+                        },
                     )
 
                     // 更多设置

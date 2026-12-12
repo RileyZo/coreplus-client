@@ -28,6 +28,7 @@
     <string name="schedule_select_day">切换星期</string>
     <string name="schedule_today_badge">今天</string>
     <string name="schedule_staggered_times">错峰时间</string>
+    <string name="schedule_grades">我的成绩</string>
     <string name="schedule_more_settings">更多设置</string>
     <string name="schedule_about_software">关于软件</string>
 
@@ -64,6 +65,7 @@
 
     <!-- 刷新与周次提示 -->
     <string name="notice_refresh_success">已更新整学期课表（共 %1$d 周）</string>
+    <string name="notice_grades_refresh_success">已更新全部学期成绩（共 %1$d 条记录）</string>
     <string name="notice_pool_imported">已导入%1$s课表（共 %2$d 周）</string>
     <string name="notice_course_deleted">已删除「%1$s」</string>
     <string name="notice_sample_loaded">已载入示例课表</string>
@@ -76,6 +78,7 @@
     <string name="notice_credentials_cleared">已清除保存的账号和密码</string>
     <string name="notice_credentials_none">本机没有保存的账号和密码</string>
     <string name="notice_credentials_save_failed">无法保存账号和密码，下次登录需要重新输入</string>
+    <string name="notice_logged_out">已登出账号</string>
 
     <!-- 课程块标签 -->
     <string name="course_tag_staggered">错峰下课</string>
@@ -116,11 +119,12 @@
 
     <!-- 登录 -->
     <string name="login_title">登录教务系统</string>
-    <string name="login_subtitle">登录教务系统以获取课表。课表获取有冷却，请勿在短时间内多次获取课表。</string>
+    <string name="login_subtitle">使用学号和在官方教务系统设置的密码登录教务系统。</string>
     <string name="login_student_id">学号</string>
     <string name="login_password">密码</string>
     <string name="login_captcha">验证码</string>
-    <string name="login_submit">登录并拉取课表</string>
+    <string name="login_submit">登录</string>
+    <string name="login_submit_and_fetch">登录并拉取</string>
     <string name="login_submitting">正在登录…</string>
     <string name="login_show_password">显示密码</string>
     <string name="login_hide_password">隐藏密码</string>
@@ -128,10 +132,51 @@
     <string name="login_captcha_failed">验证码加载失败\n点击重试</string>
     <string name="login_captcha_image">验证码图片，点击可刷新</string>
     <string name="login_remember_credentials">记住账号和密码</string>
-    <string name="login_remember_credentials_desc">加密存在本机，下次自动填充；可在「更多设置」里清除。</string>
     <string name="login_student_id_required">请输入学号</string>
     <string name="login_password_required">请输入密码</string>
     <string name="login_captcha_required">请输入验证码</string>
+
+    <!-- 拉取确认窗口 -->
+    <string name="fetch_confirm_schedule_title">课表拉取</string>
+    <string name="fetch_confirm_grades_title">成绩拉取</string>
+    <string name="fetch_confirm_name">姓名：%1$s</string>
+    <string name="fetch_confirm_student_id">学号：%1$s</string>
+    <string name="fetch_confirm_identity_unknown">本机已保存登录会话，但未取得姓名与学号。</string>
+    <string name="fetch_confirm_cooldown">拉取冷却中，%1$d 秒后才能再次拉取</string>
+    <string name="fetch_confirm_cooldown_done">拉取后将进入冷却</string>
+    <string name="fetch_confirm_warning">拉取成功后课表将会进入公共课表缓存池并覆盖本地课表。</string>
+    <string name="fetch_confirm_warning_grades">拉取成功后将覆盖本机缓存的全部学期成绩。</string>
+    <string name="fetch_confirm_logout">登出账号</string>
+    <string name="fetch_confirm_action">拉取课表</string>
+    <string name="fetch_confirm_action_grades">拉取成绩</string>
+    <string name="fetch_confirm_logging_in">正在拉取…</string>
+
+    <!-- 成绩 -->
+    <string name="grades_title">成绩</string>
+    <string name="grades_refresh">刷新成绩</string>
+    <string name="grades_empty_title">还没有成绩</string>
+    <string name="grades_empty_body">从中转站获取全部学期成绩，获取后离线可看。</string>
+    <string name="grades_summary_course_count">所修门数</string>
+    <string name="grades_summary_total_credits">所修总学分</string>
+    <string name="grades_summary_avg_grade_point">平均学分绩点</string>
+    <string name="grades_summary_avg_score">平均成绩</string>
+    <string name="grades_value_unavailable">—</string>
+    <string name="grades_retake_tag">补考/重修</string>
+    <string name="grades_credits_unit">%1$s 学分</string>
+    <string name="grades_grade_point_label">绩点 %1$s</string>
+    <string name="grades_detail_title">成绩详情</string>
+    <string name="grades_detail_term">学期</string>
+    <string name="grades_detail_course_code">课程编号</string>
+    <string name="grades_detail_score">成绩</string>
+    <string name="grades_detail_credits">学分</string>
+    <string name="grades_detail_total_hours">总学时</string>
+    <string name="grades_detail_grade_point">绩点</string>
+    <string name="grades_detail_assessment">考核方式</string>
+    <string name="grades_detail_exam_nature">考试性质</string>
+    <string name="grades_detail_course_attribute">课程属性</string>
+    <string name="grades_detail_course_category">课程类别</string>
+    <string name="grades_detail_elective_category">选修类别</string>
+    <string name="grades_detail_retake_term">补考/重修学期</string>
 
     <!-- 作息时间表 -->
     <string name="time_table_title">作息时间表</string>
@@ -160,8 +205,8 @@
     <string name="error_credentials">学号或密码错误</string>
     <string name="error_login_required">登录已失效，请重新登录</string>
     <string name="error_bad_request">请求参数有误</string>
-    <string name="error_rate_limited">请求过于频繁，请稍后再试</string>
-    <string name="error_rate_limited_with_seconds">请求过于频繁，请 %1$d 秒后再试</string>
+    <string name="error_rate_limited">刷新冷却尚未结束，请稍后再试</string>
+    <string name="error_rate_limited_with_seconds">刷新冷却尚未结束，请 %1$d 秒后再试</string>
     <string name="error_upstream_unavailable">学校教务系统暂时不可用，请稍后再试</string>
     <string name="error_not_cached">该班级课表暂未缓存，可稍后重试或登录自行拉取</string>
     <string name="error_server">服务器错误</string>
