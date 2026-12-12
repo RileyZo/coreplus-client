@@ -83,13 +83,6 @@ fun AboutSoftwareDialog(
 
                 HorizontalDivider()
 
-                Text(
-                    text = stringResource(R.string.about_author),
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                HorizontalDivider()
-
                 // 版本信息
                 Text(
                     text = stringResource(R.string.about_version_info),
@@ -110,6 +103,11 @@ fun AboutSoftwareDialog(
                 Text(
                     text = stringResource(R.string.about_project_address),
                     style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = stringResource(R.string.about_author),
+                    style = MaterialTheme.typography.bodyMedium
                 )
 
                 LinkedText(

@@ -180,7 +180,6 @@
 
     <!-- 作息时间表 -->
     <string name="time_table_title">作息时间表</string>
-    <string name="time_table_subtitle">切换夏/冬作息后，课表上的时间会立即重算。</string>
     <string name="time_table_restore_defaults">恢复默认</string>
     <string name="time_table_restored">已恢复%1$s默认作息</string>
     <string name="time_table_section_updated">已更新 %1$s 的时间</string>

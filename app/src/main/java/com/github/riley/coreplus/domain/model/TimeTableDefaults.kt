@@ -20,7 +20,7 @@ object TimeTableDefaults {
             bigSection(2, "10:10" to "10:55", "11:05" to "11:50"),
             bigSection(3, "14:30" to "15:15", "15:25" to "16:10"),
             bigSection(4, "16:25" to "17:10", "17:20" to "18:05"),
-            bigSection(5, "20:05" to "20:50", "21:00" to "21:45"),
+            bigSection(5, "19:10" to "19:55", "20:05" to "20:50"),
         ),
     )
 
@@ -31,8 +31,8 @@ object TimeTableDefaults {
             bigSection(1, "08:10" to "08:55", "09:05" to "09:50"),
             bigSection(2, "10:10" to "10:55", "11:05" to "11:50"),
             bigSection(3, "14:30" to "15:15", "15:25" to "16:10"),
-            bigSection(4, "16:25" to "17:10", "19:10" to "19:55"),
-            bigSection(5, "20:05" to "20:50", "21:00" to "21:45"),
+            bigSection(4, "16:25" to "17:10", "17:20" to "18:05"),
+            bigSection(5, "19:10" to "19:55", "20:05" to "20:50"),
         ),
     )
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,10 +63,20 @@ fun DataSourceSelectionDialog(
                     .fillMaxWidth()
                     .padding(24.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.data_source_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.data_source_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismissRequest) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.action_close),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.data_source_subtitle),
@@ -75,7 +86,8 @@ fun DataSourceSelectionDialog(
                 Spacer(Modifier.height(20.dp))
 
                 Column(
-                    modifier = Modifier.height(IntrinsicSize.Max)
+                    modifier = Modifier.height(IntrinsicSize.Max),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     DataSourceButton(
                         icon = R.drawable.ic_school,
@@ -86,7 +98,6 @@ fun DataSourceSelectionDialog(
                             .weight(1f),
                         onClick = { onSourceSelected(DataSourceType.SCHOOL_DIRECT) },
                     )
-                    Spacer(Modifier.height(12.dp))
                     DataSourceButton(
                         icon = R.drawable.ic_cloud,
                         title = stringResource(R.string.data_source_backend_title),
@@ -96,7 +107,6 @@ fun DataSourceSelectionDialog(
                             .weight(1f),
                         onClick = { onSourceSelected(DataSourceType.BACKEND) },
                     )
-                    Spacer(Modifier.height(12.dp))
                     DataSourceButton(
                         icon = R.drawable.ic_cloud_share,
                         title = stringResource(R.string.data_source_pool_title),
@@ -106,16 +116,6 @@ fun DataSourceSelectionDialog(
                             .weight(1f),
                         onClick = { onSourceSelected(DataSourceType.PUBLIC_POOL) },
                     )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismissRequest) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
                 }
             }
         }

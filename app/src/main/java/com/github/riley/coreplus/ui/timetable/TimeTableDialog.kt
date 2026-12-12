@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -32,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,17 +78,23 @@ fun TimeTableDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(24.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.time_table_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.time_table_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.time_table_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = viewModel::restoreDefaults, enabled = state.current != null) {
+                        Text(stringResource(R.string.time_table_restore_defaults))
+                    }
+                    IconButton(onClick = onDismissRequest) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.action_close),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
 
                 // 夏/冬切换。选中即持久化，课表上的时间随之立即重算
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -102,11 +112,14 @@ fun TimeTableDialog(
 
                 val table = state.current
                 if (table == null) {
-                    Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 } else {
-                    table.bigSections.forEachIndexed { index, bigSection ->
+                    table.bigSections.forEach { bigSection ->
+                        HorizontalDivider(modifier = Modifier.fillMaxWidth())
                         BigSectionEditor(
                             bigSection = bigSection,
                             onPickTime = { sectionIndex, editingStart, initial ->
@@ -122,9 +135,6 @@ fun TimeTableDialog(
                                 )
                             },
                         )
-                        if (index != table.bigSections.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        }
                     }
                 }
 
@@ -135,19 +145,6 @@ fun TimeTableDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                }
-
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    TextButton(onClick = viewModel::restoreDefaults, enabled = state.current != null) {
-                        Text(stringResource(R.string.time_table_restore_defaults))
-                    }
-                    TextButton(onClick = onDismissRequest) {
-                        Text(stringResource(R.string.action_close))
-                    }
                 }
             }
         }
@@ -177,7 +174,9 @@ private fun BigSectionEditor(
     bigSection: BigSection,
     onPickTime: (sectionIndex: Int, editingStart: Boolean, initial: LocalTime) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column(modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +200,9 @@ private fun BigSectionEditor(
 
         bigSection.sections.forEach { section ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
