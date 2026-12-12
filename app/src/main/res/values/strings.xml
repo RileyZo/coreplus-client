@@ -44,8 +44,9 @@
     <string name="settings_background_solid">纯色</string>
     <string name="settings_background_image">图片</string>
     <string name="settings_background_image_hint">再次点击「图片」可更换图片</string>
-    <string name="settings_background_density">背景浓度</string>
     <string name="settings_background_density_percent">%1$d%%</string>
+    <string name="settings_background_adjust_density">调整背景浓度</string>
+    <string name="settings_background_density_confirm">完成调整</string>
 
     <!-- 关于软件 -->
     <string name="about_software_name">Core++</string>

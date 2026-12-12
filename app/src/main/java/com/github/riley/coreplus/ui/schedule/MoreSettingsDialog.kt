@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,8 +42,6 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.ScheduleBackground
 import com.github.riley.coreplus.domain.model.ThemeMode
 import com.github.riley.coreplus.ui.theme.ThemeViewModel
-import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 「更多设置」对话框（顶部溢出菜单最后一项）。
@@ -53,7 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
  * - **显示周末**：课表是否渲染周六、周日两列（技术设计文档 §6.6），关掉后表格只剩周一至周五
  * - **显示模式**：浅色 / 深色 / 跟随系统，即时生效并持久化（§7）
  * - **课表背景**：纯色 / 自定义图片；选图走系统选图器（无需任何运行时权限），
- *   图片模式下额外提供「背景浓度」滑条，只调图片上方纱罩的透明度
+ *   图片模式下额外提供「调整背景浓度」入口
  * - **记住账号和密码**：与登录对话框底部那个复选框是同一个偏好，这里还多一个「清除已保存的凭据」按钮
  *
  * 各项都**选中即生效**，所以没有「确定 / 取消」按钮，右上角关闭即可——
@@ -68,9 +65,11 @@ import kotlinx.coroutines.flow.StateFlow
  * 由与 Activity 共享的 [ThemeViewModel] 持有。二者底下是同一个单例
  * `SettingsRepository`，因此不存在两份状态互相打架的可能。
  *
- * 注：「背景浓度」目前只是一个普通滑条，拖动时看不到对话框身后的效果（对话框挡住画面、
- * 窗口还自带整屏压暗）。如何让调节能所见即所得是待讨论的独立议题，不要再在对话框窗口
- * 上做淡出 / 缩放 / 改 `dimAmount` 之类的魔法。
+ * 「调整背景浓度」不在本对话框内调：对话框挡住画面、窗口又自带整屏压暗，调多少都看不出
+ * 差别。点按钮后**先关闭本对话框**，由 [BackgroundDensityOverlay] 叠一层整屏独占的面板
+ * 承接调节：对勾保留，点面板外或按返回则还原到进入前的浓度，两条路都重新打开本对话框。
+ * 先关后开也避开了「拖动中移除 Dialog 窗口会让滑条收到 ACTION_CANCEL」的跨窗口手势交接
+ * 问题。不要再在本对话框窗口上做淡出 / 缩放 / 改 `dimAmount` 之类的魔法。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,10 +80,9 @@ fun MoreSettingsDialog(
     onToggleRememberLogin: () -> Unit,
     onClearRememberedLogin: () -> Unit,
     backgroundMode: ScheduleBackground,
-    backgroundDensity: StateFlow<Float>,
     onSelectSolidBackground: () -> Unit,
     onBackgroundImagePicked: (Uri) -> Unit,
-    onBackgroundDensityChange: (Float) -> Unit,
+    onAdjustBackgroundDensity: () -> Unit,
     onDismissRequest: () -> Unit,
     viewModel: ThemeViewModel = hiltViewModel(),
 ) {
@@ -252,65 +250,25 @@ fun MoreSettingsDialog(
                     }
                 }
 
-                // 图片模式专属：换图提示 + 背景浓度滑条，与其他设置项一样是普通行
+                // 图片模式专属：换图提示 + 「调整背景浓度」入口。
+                // 调节本身不在对话框里做（见文件头注释），按钮只负责发起交接
                 if (backgroundMode == ScheduleBackground.IMAGE) {
-                    BackgroundDensitySection(
-                        density = backgroundDensity,
-                        onValueChange = onBackgroundDensityChange,
+                    Text(
+                        text = stringResource(R.string.settings_background_image_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 16.dp),
                     )
+                    TextButton(
+                        onClick = onAdjustBackgroundDensity,
+                        modifier = Modifier.wrapContentWidth(),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text(stringResource(R.string.settings_background_adjust_density))
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * 「背景浓度」区块：换图提示 + 数值行 + 滑条。
- *
- * 单独成函数只为了一件事：**把浓度流的订阅点收在这里**。浓度是拖动时每帧都在变的值，
- * 若由对话框顶层读它，整棵对话框树（乃至它身后重新派生的课表）都会跟着重组；
- * 收进本函数后每帧只有这几行节点重算。
- */
-@Composable
-private fun BackgroundDensitySection(
-    density: StateFlow<Float>,
-    onValueChange: (Float) -> Unit,
-) {
-    val value by density.collectAsState()
-
-    // 换图提示说的是上方那组分段按钮，紧跟其后最贴合语境
-    Text(
-        text = stringResource(R.string.settings_background_image_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 16.dp),
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_background_density),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(
-                R.string.settings_background_density_percent,
-                (value * 100).roundToInt(),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = 0f..1f,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}

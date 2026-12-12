@@ -28,7 +28,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,6 +101,12 @@ fun ScheduleScreen(
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // 「更多设置」与「背景浓度调节面板」互斥：设置里点「调整背景浓度」先关设置、
+    // 再开面板；面板确认后反过来。两个开关因此必须由本层统一持有，
+    // 不能像其他顶栏对话框那样埋在 ScheduleTopBar 内部
+    var moreSettingsVisible by rememberSaveable { mutableStateOf(false) }
+    var densityAdjustVisible by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(viewModel, loginViewModel, snackbarHostState) {
         suspend fun present(message: UiMessage) {
             val result = snackbarHostState.showSnackbar(
@@ -139,8 +148,13 @@ fun ScheduleScreen(
                 onClearRememberedLogin = viewModel::clearRememberedLogin,
                 onSelectSolidBackground = { viewModel.setBackgroundMode(ScheduleBackground.SOLID) },
                 onBackgroundImagePicked = viewModel::onBackgroundImagePicked,
-                backgroundDensity = viewModel.backgroundDensity,
-                onBackgroundDensityChange = viewModel::setBackgroundDensity,
+                moreSettingsVisible = moreSettingsVisible,
+                onOpenMoreSettings = { moreSettingsVisible = true },
+                onDismissMoreSettings = { moreSettingsVisible = false },
+                onAdjustBackgroundDensity = {
+                    moreSettingsVisible = false
+                    densityAdjustVisible = true
+                },
                 onSelectWeek = viewModel::selectWeek,
                 onOpenTermStartPicker = viewModel::showTermStartPicker,
                 onLoadSample = viewModel::loadSample,
@@ -207,6 +221,22 @@ fun ScheduleScreen(
                 LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth())
             }
         }
+    }
+
+    // 背景浓度调节面板：叠在 Scaffold **之外**的根层级。Scaffold 的内容槽与顶栏是并列插槽，
+    // 且内容先绘制（顶栏永远压在内容之上），面板放在内容里就盖不住顶栏；而 setContent 的
+    // 根节点是堆叠布局（RootMeasurePolicy 把每个子节点都放在 (0,0)，后组合的画在上层），
+    // 因此 emit 在 Scaffold 之后就能拿到整屏最上层，独占全部输入
+    if (densityAdjustVisible) {
+        BackgroundDensityOverlay(
+            density = viewModel.backgroundDensity,
+            onValueChange = viewModel::setBackgroundDensity,
+            // 面板自己负责「放弃时还原浓度」，这里只管收起面板、回到设置对话框
+            onExit = {
+                densityAdjustVisible = false
+                moreSettingsVisible = true
+            },
+        )
     }
 
     // region 对话框

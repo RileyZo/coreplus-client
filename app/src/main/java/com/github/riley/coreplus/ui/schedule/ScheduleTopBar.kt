@@ -48,7 +48,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.ui.common.display
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 课表页顶部区域：标题栏 + 回退提示条。
@@ -74,9 +73,12 @@ fun ScheduleTopBar(
     onClearRememberedLogin: () -> Unit,
     onSelectSolidBackground: () -> Unit,
     onBackgroundImagePicked: (Uri) -> Unit,
-    /** 背景浓度以流的形式下传而不是取值：滑条拖动时每帧都在变，只让滑条那一小块订阅它 */
-    backgroundDensity: StateFlow<Float>,
-    onBackgroundDensityChange: (Float) -> Unit,
+    // 「更多设置」的可见性提升到 ScheduleScreen：浓度调节面板确认后要重新打开它，
+    // 而面板画在课表主体上方，两者的互斥切换由同一处状态持有
+    moreSettingsVisible: Boolean,
+    onOpenMoreSettings: () -> Unit,
+    onDismissMoreSettings: () -> Unit,
+    onAdjustBackgroundDensity: () -> Unit,
     onSelectWeek: (Int) -> Unit,
     onOpenTermStartPicker: () -> Unit,
     onLoadSample: () -> Unit,
@@ -85,7 +87,6 @@ fun ScheduleTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var weekDialogVisible by remember { mutableStateOf(false) }
-    var moreSettingsVisible by remember { mutableStateOf(false) }
     var aboutSoftwareVisible by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -206,7 +207,7 @@ fun ScheduleTopBar(
                         },
                         onClick = {
                             menuExpanded = false
-                            moreSettingsVisible = true
+                            onOpenMoreSettings()
                         },
                     )
 
@@ -254,11 +255,10 @@ fun ScheduleTopBar(
             onClearRememberedLogin = onClearRememberedLogin,
             // 课表背景与 showWeekend 同一路径：值读自共享 UiState，回调透传给 ViewModel
             backgroundMode = state.backgroundMode,
-            backgroundDensity = backgroundDensity,
             onSelectSolidBackground = onSelectSolidBackground,
             onBackgroundImagePicked = onBackgroundImagePicked,
-            onBackgroundDensityChange = onBackgroundDensityChange,
-            onDismissRequest = { moreSettingsVisible = false },
+            onAdjustBackgroundDensity = onAdjustBackgroundDensity,
+            onDismissRequest = onDismissMoreSettings,
         )
     }
 
