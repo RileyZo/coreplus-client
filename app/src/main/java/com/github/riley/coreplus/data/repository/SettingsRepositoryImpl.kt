@@ -10,12 +10,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * [SettingsRepository] 的实现，是 [SettingsDataStore] 的薄封装。
- *
- * 存在的意义是让 UI 与 ViewModel 只依赖领域接口，不直接依赖 DataStore；
- * 这样单元测试可以用一个内存实现替换掉它，不必引入 Android 环境。
- */
+/** [SettingsRepository] 实现，[SettingsDataStore] 的薄封装。 */
 @Singleton
 class SettingsRepositoryImpl @Inject constructor(
     private val dataStore: SettingsDataStore,

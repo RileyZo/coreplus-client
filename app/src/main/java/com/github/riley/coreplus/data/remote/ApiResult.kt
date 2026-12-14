@@ -5,12 +5,7 @@ import com.github.riley.coreplus.domain.error.AppError
 /**
  * 网络调用的结果包装。
  *
- * 不用 `kotlin.Result` 有两个原因：
- * - `Result` 是 inline class，作为返回类型时无法携带密封类的类型信息，`when` 分支不够直观
- * - 失败分支需要携带结构化的 [AppError]，而不是任意 `Throwable`
- *
- * [CorePlusApi] 的每个方法都返回本类型，**不向外抛业务异常**，
- * 因此 Repository 层不需要写 try/catch，也不会因为漏捕获而崩溃。
+ * [CorePlusApi] 的每个方法都返回本类型，不向外抛业务异常。
  */
 sealed interface ApiResult<out T> {
 

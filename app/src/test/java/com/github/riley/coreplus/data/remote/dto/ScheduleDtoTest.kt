@@ -11,11 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [toSchedule] 的单元测试。
- *
- * 重点盯住「与直连解析器保持一致」的那几条规则：文本清洗、分组透传、
- * 同格去重与排序、周覆盖。跨来源的整体对照放在 `ScheduleSourceParityTest`，
- * 这里只钉住中转这一侧每条规则单独是否生效。
+ * [toSchedule] 契约：文本清洗、分组透传、同格去重与排序、周覆盖，需与直连解析器一致。
+ * 跨来源的整体对照放在 `ScheduleSourceParityTest`。
  */
 class ScheduleDtoTest {
 
@@ -90,7 +87,7 @@ class ScheduleDtoTest {
 
     @Test
     fun `padding and non breaking spaces are trimmed out of text fields`() {
-        // \u00a0 是 Jsoup 解码 `&nbsp;` 得到的断空格，后端原样转发时最常见
+        // \u00a0 为 `&nbsp;` 解码后的断空格。
         val course = week1(
             courseDto(name = "\u00a0课程甲\u00a0", teacher = " 教师一 ", location = "教学楼A201\t"),
         ).courses.single()
@@ -162,8 +159,6 @@ class ScheduleDtoTest {
 
     @Test
     fun `different courses stacked in one cell of one week are all kept`() {
-        // 回归：旧实现按 (weekday, bigSection) 去重，第二条会被静默丢掉，
-        // 而直连解析器两门课都留着 —— 换一条来源就少一门课。
         val week = week1(
             courseDto(name = "课程乙", teacher = "教师一", location = "教学楼A101"),
             courseDto(name = "课程丙", teacher = "教师二", location = "教学楼A202"),

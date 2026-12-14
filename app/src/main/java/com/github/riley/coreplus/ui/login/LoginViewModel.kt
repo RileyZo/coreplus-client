@@ -36,49 +36,21 @@ import javax.inject.Inject
 /**
  * 登录窗口的 ViewModel：验证码获取 + 登录提交。
  *
- * ## 双数据源支持
+ * [dataSource] 在对话框打开时由 [refreshCaptcha] 的参数传入，之后的验证码刷新与登录提交都用它。
  *
- * 通过 [dataSource] 字段控制使用哪个后端：
- * - [DataSourceType.BACKEND]：走 CorePlus 后端中转
- * - [DataSourceType.SCHOOL_DIRECT]：直连学校教务系统
+ * `captchaId` 是一次性句柄：一次 `POST /auth/login` 之后无论成败都立即作废。
+ * [submit] 的失败分支按 [requiresNewCaptcha] 决定是否调用 [refreshCaptcha] 换图。
+ * 学校直连模式不使用 `captchaId`（会话由 cookie 维持），验证码仍是一次性的。
  *
- * 数据源在对话框打开时通过 [refreshCaptcha] 的参数传入，
- * 之后所有操作（验证码刷新、登录提交）都使用该数据源。
+ * 落盘规则：
+ * - 后端会话（token）登录成功后无条件写入 `session_vault.enc`，不受「记住账号和密码」开关影响；
+ * - 学校 Cookie 只存内存；
+ * - 学号与密码只在勾选「记住账号和密码」且登录成功后交给 [CredentialVault] 写入，
+ *   取消勾选立即删除已存凭据；
+ * - 无论是否勾选，登录成功后内存里的密码都会被抹掉（见 [submit]）。
  *
- * ## captchaId 是一次性的（后端模式）
- *
- * 约定：无论登录成功还是失败，一次 `POST /auth/login` 之后
- * `captchaId` 立即作废（学校侧的验证码校验一次就失效）。因此
- * [submit] 在**任何失败分支**都会调用 [refreshCaptcha]——具体由
- * [requiresNewCaptcha] 判定，将来新增错误类型时编译器不会漏掉这里，
- * 但需要人工确认它是否该触发换图。
- *
- * 学校直连模式不使用 captchaId（会话由 cookie 维持），但验证码仍然是一次性的。
- *
- * ## 凭据与会话何时落盘
- *
- * 两者走不同的仓库，受不同的规则管：
- * - **后端会话（token）无条件落盘**：登录成功后由 `BackendSessionManager` 写入
- *   `session_vault.enc`，**不受本页那个复选框影响**（技术设计文档 §6.8）。
- *   token 是登录结果而不是可拿去登录的凭据，所以关掉「记住账号和密码」不应作废已建立的会话。
- * - **学校 Cookie 仍只存内存**，进程被回收即消失。
- *
- * 学号与密码默认也只存在于 [state]（[clear] 在对话框关闭时重置整个状态），
- * 但用户可以在表单里勾选「记住账号和密码」：
- * - 只有**登录成功**后才会写入，失败的密码没资格被记住；
- * - 写入交给 [CredentialVault]，密文以 Keystore 硬件密钥加密，磁盘上不存在明文；
- * - 取消勾选会**立即删除**已保存的凭据，而不是仅仅不再填充；
- * - 开关与清除入口同时出现在本对话框与「更多设置」里，二者读写同一份偏好，
- *   不会漂移到两种状态（这也是为什么开关状态在 [onDialogOpened] 里从仓库重读）。
- *
- * 无论是否勾选，成功之后内存里的密码都会被抹掉（见 [submit]），与旧行为一致。
- *
- * ## 生命周期
- *
- * `Dialog` 不会改变 `LocalViewModelStoreOwner`，所以本 ViewModel 实际由 Activity 持有，
- * 关闭对话框并不会销毁它。因此**不依赖 `init` 拉验证码**：
- * 对话框每次打开时通过 `DisposableEffect` 显式调用 [refreshCaptcha]，
- * 关闭时调用 [clear]，避免复用到一张早已过期的验证码。
+ * 本 ViewModel 由 Activity 持有，关闭对话框不会销毁它；不在 `init` 里拉验证码，
+ * 每次打开调 [onDialogOpened]，关闭调 [clear]。
  */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
@@ -92,30 +64,24 @@ class LoginViewModel @Inject constructor(
     private val state = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = state.asStateFlow()
 
-    /** 当前验证码句柄。属于数据而非展示内容，因此不放进 [LoginUiState]。 */
+    /** 当前验证码句柄，一次性；不放进 [LoginUiState]。 */
     private var captchaId: String? = null
 
     /** 当前使用的数据源。在 refreshCaptcha() 中设置，submit() 中使用。 */
     private var dataSource: DataSourceType = DataSourceType.BACKEND
 
-    /**
-     * 本次对话框生命周期内是否已用保存的凭据填过表。
-     *
-     * 没有这个标志的话，登录失败后自动刷新验证码会把用户刚改过的学号/密码重新盖一遍。
-     * [clear] 会复位它，因此下次打开对话框仍能填充。
-     */
+    /** 本次对话框生命周期内是否已用保存的凭据填过表。[clear] 会复位它。 */
     private var prefilled = false
 
-    /** 一次性提示（如「已清除保存的账号和密码」）。与 ScheduleViewModel 同样走 Channel，避免旋转后重弹。 */
+    /** 一次性提示（如「已清除保存的账号和密码」）：走 Channel 发出，不进状态。 */
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     val messages: Flow<UiMessage> = _messages.receiveAsFlow()
 
     /**
-     * 拉一张新验证码。会清空已输入的验证码文本，因为旧答案必然作废。
+     * 拉一张新验证码，同时清空已输入的验证码文本。
      *
      * @param source 数据源类型，决定从哪个后端获取验证码
-     * @param keepError 是否保留当前的错误信息。登录失败后自动刷新时应为 true，
-     *   以避免错误信息闪烁消失；用户主动刷新时应为 false。
+     * @param keepError 是否保留当前错误信息：登录失败后的自动刷新传 true，用户主动刷新传 false。
      */
     fun refreshCaptcha(source: DataSourceType, keepError: Boolean = false) {
         dataSource = source
@@ -167,10 +133,8 @@ class LoginViewModel @Inject constructor(
     }
 
     /**
-     * 登录对话框每次打开时调用（见 `LoginDialog` 的 `DisposableEffect`）。
-     *
-     * 两件必须做的事：拉一张新验证码（避开已过期的旧图），以及按开关决定是否预填凭据。
-     * 预填只发生在字段为空时，不覆盖用户已经输入的内容。
+     * 登录对话框每次打开时调用（见 `LoginDialog` 的 `DisposableEffect`）：
+     * 拉一张新验证码，并按开关决定是否预填凭据。预填只填空字段，不覆盖已输入内容。
      */
     fun onDialogOpened(source: DataSourceType) {
         viewModelScope.launch {
@@ -195,10 +159,8 @@ class LoginViewModel @Inject constructor(
     }
 
     /**
-     * 勾选 / 取消「记住账号和密码」。
-     *
-     * 取消时连带删除已存凭据：只改开关不删数据，用户以为关掉了但密码还在磁盘上。
-     * 确实删掉了东西才提示，没存过就不虚报「已清除」。
+     * 勾选 / 取消「记住账号和密码」，取消时连带删除已存凭据。
+     * 确实删除了内容才发提示，原本无内容时不提示。
      */
     fun toggleRememberLogin(checked: Boolean) {
         state.update { it.copy(rememberLogin = checked, errorText = null) }
@@ -210,7 +172,6 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    /** 图片解码是 CPU 活，放到后台线程；验证码虽小，也不该在主线程做。 */
     private suspend fun decode(bytes: ByteArray): ImageBitmap? = withContext(defaultDispatcher) {
         val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
             .onFailure { Log.w(TAG, "验证码图片解码失败", it) }
@@ -243,7 +204,6 @@ class LoginViewModel @Inject constructor(
         val current = state.value
         if (current.submitting) return
 
-        // 本地先校验，不打无谓的网络请求——学校接口有严格配额
         val missingRes = when {
             current.studentId.isBlank() -> R.string.login_student_id_required
             current.password.isBlank() -> R.string.login_password_required
@@ -257,8 +217,6 @@ class LoginViewModel @Inject constructor(
 
         val id = captchaId
         if (id == null && dataSource == DataSourceType.BACKEND) {
-            // 后端模式：还没有有效验证码（首次加载失败或被消费掉了），先换一张
-            // 学校直连模式不使用 captchaId，跳过此检查
             refreshCaptcha(dataSource)
             return
         }
@@ -277,8 +235,7 @@ class LoginViewModel @Inject constructor(
             )
 
             if (error == null) {
-                // 先落盘再抹内存里的密码——顺序反了就再也拿不到值了。
-                // 保存失败要告诉用户：默默没记住，比报错更坑。
+                // 先落盘，再清内存里的密码
                 if (current.rememberLogin && !credentialVault.save(current.studentId, current.password)) {
                     _messages.send(UiMessage(context.getString(R.string.notice_credentials_save_failed)))
                 }
@@ -292,8 +249,7 @@ class LoginViewModel @Inject constructor(
             state.update {
                 it.copy(submitting = false, errorText = error.toUserMessage(context))
             }
-            // 验证码或密码错误都会让学校侧验证码作废，必须换图；
-            // 网络类错误（连不上、超时）则不必浪费一次学校请求
+            // 验证码 / 密码错误需换图，网络类错误不换
             if (error.requiresNewCaptcha) refreshCaptcha(dataSource, keepError = true)
         }
     }

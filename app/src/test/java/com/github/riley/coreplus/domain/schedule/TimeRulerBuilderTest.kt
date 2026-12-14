@@ -12,11 +12,8 @@ import org.junit.Test
 import java.time.LocalTime
 
 /**
- * [TimeRulerBuilder.build] 的单元测试。
- *
- * 重点是「错峰时间」开关的**影响范围**：只有第 2 大节的 2-1 / 2-2 两个小节（也就是一天里的
- * 第三、四节课，共四个时刻）会被平移并打标，其余小节必须逐字节不变。
- * 时间轴的行序由这份列表决定，因此顺序与 `label` 也一并钉住。
+ * [TimeRulerBuilder.build] 契约：`staggeredTimes` 只平移并标记第 2 大节的 2-1 / 2-2 共四个时刻，
+ * 其余小节逐字节不变；行序与 `label` 不受开关影响。
  */
 class TimeRulerBuilderTest {
 
@@ -71,7 +68,6 @@ class TimeRulerBuilderTest {
 
     @Test
     fun `should leave every other section untouched when the toggle is on`() {
-        // 以「开关关闭」的结果作基准，逐个对比其余小节的时刻
         val off = TimeRulerBuilder.build(summer, staggeredTimes = false).associateBy { it.label }
         val on = TimeRulerBuilder.build(summer, staggeredTimes = true)
         val untouchedLabels = listOf("1-1", "1-2", "3-1", "3-2", "4-1", "4-2", "5-1", "5-2")
@@ -99,8 +95,7 @@ class TimeRulerBuilderTest {
 
     @Test
     fun `should sort big sections ascending even when the timetable is out of order`() {
-        // 用户自定义作息表的持久化副本理论上可能乱序；时间轴的行序必须仍按大节号升序，
-        // 否则午休 / 晚休的插入位置（依赖 2-2、4-2 的下标）会全部错位
+        // 行序必须按大节号升序（午休 / 晚休插入依赖小节下标）。
         val shuffled = TimeTable(
             season = TimeTableSeason.SUMMER,
             bigSections = listOf(
@@ -127,7 +122,7 @@ class TimeRulerBuilderTest {
 
     @Test
     fun `should handle a big section with a single small section`() {
-        // 结构上允许一个大节只有一个小节，展开时不应丢行或串号
+        // 允许一个大节只有一个小节：不得丢行或串号。
         val single = TimeTable(
             season = TimeTableSeason.SUMMER,
             bigSections = listOf(

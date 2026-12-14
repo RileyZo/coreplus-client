@@ -28,14 +28,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
- * [SessionVaultImpl] 的单元测试。
- *
- * 与 `CredentialVaultImplTest` 同构（同一套 [KeystoreFileCipher]），但被测的行为不同：
- * 凭据 vault 关心「密码有没有记全」，会话 vault 关心的是
- * **一份缺 token 的载荷必须被拒收**——空 token 存进会话管理器后，每次请求都会带着
- * `Bearer ` 出门，比「没有会话」难排查得多。
- *
- * Robolectric 同样不实现 AndroidKeyStore，因此注入软件密钥。
+ * [SessionVaultImpl] 行为规格：
+ * - 存取往返相等（含冷却截止时刻）
+ * - 磁盘上无明文 token / 学号
+ * - 空 token、非 JSON 载荷、篡改密文 → 读回 null 且删除文件
+ * - [UnrecoverableKeyException] → 读回 null 但保留文件
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -89,7 +86,7 @@ class SessionVaultImplTest {
 
         assertNotNull(loaded)
         assertEquals(session(), loaded)
-        // 冷却截止时刻必须原样回来：确认窗口的倒计时全靠它，重启后不能变成「现在就能拉」
+        // 冷却截止时刻需原样往返。
         assertEquals(
             42_000L,
             loaded!!.cooldownEndsAt(FetchTarget.SCHEDULE) - 1_700_000_000_000L,
@@ -116,7 +113,6 @@ class SessionVaultImplTest {
 
     @Test
     fun `session without a token is rejected and discarded`() = runTest {
-        // 手工构造一份「解得开但没 token」的载荷：模拟旧版本写入或文件被改写
         vault.save(session())
         val withoutToken = session().copy(token = "")
         val forged = forge(withoutToken)
@@ -141,7 +137,7 @@ class SessionVaultImplTest {
     @Test
     fun `unparseable payload is discarded`() = runTest {
         vault.save(session())
-        // 长度合法、Base64 合法、GCM 校验也能过（重新加密一段非 JSON 文本）
+        // 密文本身合法，明文非 JSON。
         file.writeText(forgePlaintext("plain text, not json"))
 
         assertNull(vault.load())
@@ -195,12 +191,7 @@ class SessionVaultImplTest {
         assertNull(vault.load())
     }
 
-    /**
-     * 用同一把密钥把任意明文写成 vault 能读的文件格式。
-     *
-     * 这是为了测「解密成功但内容不对」这条分支——它无法通过公开 API 造出来
-     * （`save` 永远写合法数据），只能模拟磁盘上的历史数据或被改过的文件。
-     */
+    /** 用同一把密钥把任意明文写成 vault 能读的文件格式。 */
     private fun forge(session: LoginSession): String =
         forgePlaintext(json.encodeToString(LoginSession.serializer(), session))
 

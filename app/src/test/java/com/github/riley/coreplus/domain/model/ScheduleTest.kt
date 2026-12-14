@@ -8,14 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [Schedule] 的缓存覆盖语义与周查找的单元测试。
- *
- * 技术设计文档 §3 规定刷新是「整体覆盖」：一次请求拿回整学期，
- * [Schedule.overwrittenBy] 不做按周合并，只保留一条空响应守卫。
+ * [Schedule] 的缓存覆盖语义与周查找契约：刷新是整体覆盖，[Schedule.overwrittenBy]
+ * 不做按周合并，只保留一条空响应守卫。
  */
 class ScheduleTest {
 
-    /** 构造一条测试用课程。 */
     private fun course(name: String, weekday: Weekday, bigSection: Int, week: Int) = Course(
         id = "test-$week-${weekday.value}-$bigSection",
         name = name,
@@ -26,13 +23,12 @@ class ScheduleTest {
         bigSection = bigSection,
     )
 
-    /** 构造一个有 [count] 门课的周。 */
     private fun week(weekNumber: Int, count: Int = 2) = WeeklySchedule(
         weekNumber = weekNumber,
         courses = (1..count).map { i -> course("课程$i", Weekday.MONDAY, i, weekNumber) },
     )
 
-    /** 构造一个覆盖 `1..totalWeeks` 每一周的连续课表，模拟真实拉取结果。 */
+    /** 覆盖 `1..totalWeeks` 每一周的课表。 */
     private fun contiguous(totalWeeks: Int, coursesPerWeek: Int = 2) = Schedule(
         totalWeeks = totalWeeks,
         weeks = (1..totalWeeks).map { week(it, coursesPerWeek) },
@@ -103,8 +99,7 @@ class ScheduleTest {
 
     @Test
     fun `overwrittenBy should keep local data when no course was parsed at all`() {
-        // 真实页面的形状：读到了 20 周校历、每周都产出了记录，但一门课都没解析出来
-        // （教务系统改版 / 解析器失配）。此时不能看 weeks 是否为空。
+        // 形状：20 周均有记录但一门课都没解析出来，不能只看 weeks 是否为空。
         val local = contiguous(totalWeeks = 16)
         val fetched = Schedule(
             totalWeeks = 20,
@@ -120,7 +115,7 @@ class ScheduleTest {
 
     @Test
     fun `overwrittenBy should not shrink totalWeeks on an empty response`() {
-        // 页面改版导致解析出 0 门课时，totalWeeks 也会是 0，不能把选择器上界一并抹掉
+        // 空响应 totalWeeks=0 时不得抹掉选择器上界。
         val local = contiguous(totalWeeks = 20)
         val fetched = Schedule(totalWeeks = 0, weeks = emptyList())
 

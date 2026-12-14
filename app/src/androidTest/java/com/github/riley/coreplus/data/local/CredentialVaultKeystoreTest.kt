@@ -14,17 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/**
- * 在**真机 Keystore** 上跑一遍凭据保险库的完整回环。
- *
- * 单元测试（`CredentialVaultImplTest`）只能用软件密钥，因为 Robolectric 不实现 AndroidKeyStore。
- * 本测试补上单元测试覆盖不到的那一段，也是最容易出问题的一段：
- * - 密钥能否真的生成出来（`setUnlockedDeviceRequired(true)` 在个别厂商的 Keystore 上会直接抛异常）
- * - 加解密是否都能通过硬件密钥完成
- * - 磁盘上确实只有密文
- *
- * 这是唯一需要**连着设备**才能跑的本功能测试，因此挂在 androidTest 而不是 unitTest。
- */
+/** 必须真机运行；Robolectric 不实现 AndroidKeyStore。 */
 @RunWith(AndroidJUnit4::class)
 class CredentialVaultKeystoreTest {
 

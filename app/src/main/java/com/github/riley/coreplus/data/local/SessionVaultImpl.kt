@@ -14,18 +14,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.json.Json
 
 /**
- * [SessionVault] 的实现：与 [CredentialVaultImpl] 同一套加密设施，不同的文件。
+ * [SessionVault] 的实现，载荷存于独立加密文件。
  *
- * 加解密、格式识别、原子写、坏数据遗忘全部由 [KeystoreFileCipher] 负责，
- * 本类只多做一件事：**拒收没有 token 的载荷**。
+ * 加解密、格式识别、原子写、坏数据遗忘由 [KeystoreFileCipher] 负责；
+ * 本类额外拒收 token 空白的载荷，按坏数据丢弃。
  *
- * 之所以需要这道检查——`LoginSession.token` 在序列化契约里是非空字符串，
- * 但 `coerceInputValues` 会把磁盘上（或旧版本写入的）`"token": null` 变成空串而不是报错。
- * 空 token 存进会话管理器后每次请求都会带着 `Bearer ` 出门，比「没有会话」更难排查，
- * 因此在这里当作坏数据丢掉。
- *
- * 姓名与学号允许为空：后端拿不到时就是拿不到，会话照样能用，
- * 确认窗口退化成不显示身份行。
+ * 姓名与学号可为空，空值不影响会话可用性。
  */
 @Singleton
 class SessionVaultImpl @Inject constructor(
@@ -68,7 +62,7 @@ class SessionVaultImpl @Inject constructor(
         cipher.clear()
     }
 
-    /** 解得开但内容不可用：与解不开一样，留着只会反复失败。 */
+    /** 解得开但内容不可用：按坏数据丢弃并清除文件。 */
     private suspend fun discard(reason: String) {
         Log.w(TAG, "$reason，已清除本机会话")
         cipher.clear()

@@ -26,11 +26,8 @@ import com.github.riley.coreplus.ui.common.display
 /**
  * 成绩详情对话框：点击成绩行弹出，全量展示契约下发的字段。
  *
- * 风格对齐 [com.github.riley.coreplus.ui.schedule.CourseDetailDialog]：
- * 标题课程名 + 学期 · 课程编号副标题，正文一行「标签 + 值」，空值显示占位。
- * 只读——成绩没有本地编辑，刷新整体覆盖。
- *
- * 选修类别与补考学期只在非空时插入：普通必修课不该多出一行「选修类别：未提供」。
+ * 标题为课程名，副标题为「学期 · 课程编号」，正文一行「标签 + 值」。
+ * 只读：成绩无本地编辑，刷新时整体覆盖。选修类别与补考学期仅在非空时插入。
  */
 @Composable
 fun GradeDetailDialog(

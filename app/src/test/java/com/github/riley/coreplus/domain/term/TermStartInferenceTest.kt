@@ -62,8 +62,7 @@ class TermStartInferenceTest {
 
         val result = TermStartInference.infer(today)
 
-        // 2026-02-23 是 2026-03-01 所在周的星期一（2026-03-01 是星期日）
-        // 验证：2026-03-01 是星期日 → 所在周星期一 = 2026-02-23
+        // 2026-03-01 是星期日 → 所在周星期一 = 2026-02-23
         assertEquals("容差外不应提前识别新学期", LocalDate.of(2026, 2, 23), result)
     }
 
@@ -79,7 +78,6 @@ class TermStartInferenceTest {
 
     @Test
     fun `mondayOf on Monday should return same date`() {
-        // 星期一本身 → 返回原值
         val monday = LocalDate.of(2026, 8, 31)
 
         val result = TermStartInference.mondayOf(monday)
@@ -94,7 +92,6 @@ class TermStartInferenceTest {
 
     @Test
     fun `isMonday on non-Monday should return false`() {
-        // 星期二到星期日均应返回 false
         assertFalse(TermStartInference.isMonday(LocalDate.of(2026, 9, 1)))   // 星期二
         assertFalse(TermStartInference.isMonday(LocalDate.of(2026, 9, 2)))   // 星期三
         assertFalse(TermStartInference.isMonday(LocalDate.of(2026, 9, 3)))   // 星期四
@@ -105,7 +102,7 @@ class TermStartInferenceTest {
 
     @Test
     fun `infer should always return a Monday`() {
-        // 测试连续 365 天，验证 infer 始终返回星期一
+        // 覆盖 2026 全年 365 天。
         val start = LocalDate.of(2026, 1, 1)
         for (dayOffset in 0..364) {
             val today = start.plusDays(dayOffset.toLong())

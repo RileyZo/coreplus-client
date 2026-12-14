@@ -56,8 +56,7 @@ import java.time.LocalTime
 /**
  * [ScheduleViewModel] 中「记住账号和密码」两个入口的单元测试。
  *
- * 只覆盖本功能加进这个 ViewModel 的部分，课表渲染逻辑不在这里重复验证：
- * - 关闭开关会连带删除凭据，并且**确实删掉了**才提示
+ * - 关闭开关会连带删除凭据，并且确实删掉了才提示
  * - 「清除已保存的凭据」只删数据，**不动开关**
  * - 本机本来没内容时，清除给出的是「没有保存过」而不是「已清除」
  */
@@ -72,7 +71,7 @@ class ScheduleViewModelCredentialsTest {
     private val settings = FakeSettingsRepository()
     private val vault = FakeCredentialVault()
 
-    /** 冻结时钟：本文件不断言倒计时，但 ViewModel 构造需要它。 */
+    /** 冻结时钟。 */
     private val clock = SessionClock { 1_700_000_000_000L }
 
     private lateinit var viewModel: ScheduleViewModel
@@ -90,7 +89,6 @@ class ScheduleViewModelCredentialsTest {
             settingsRepository = settings,
             authRepository = FakeAuthRepository(),
             credentialVault = vault,
-            // 真实存储 + Robolectric 上下文：本测试不导背景图，exists() 恒为 false，不影响断言
             backgroundImageStore = BackgroundImageStore(context),
             clock = clock,
             context = context,
@@ -103,7 +101,7 @@ class ScheduleViewModelCredentialsTest {
         Dispatchers.resetMain()
     }
 
-    /** StateFlow 只在有订阅者时才推进，因此测试前必须先挂上两个 backgroundScope 收集器。 */
+    /** 先挂上 backgroundScope 收集器，StateFlow 才会推进。 */
     private fun TestScope.startCollecting() {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { } }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.messages.toList(notices) }
@@ -154,7 +152,6 @@ class ScheduleViewModelCredentialsTest {
         viewModel.clearRememberedLogin()
 
         assertNull(vault.stored)
-        // 按钮就在开关旁边：是否继续记住留给用户，不能被按钮顺手关掉
         assertTrue(settings.rememberLoginState.value)
         assertTrue(viewModel.uiState.value.rememberLogin)
         assertEquals(listOf(context.getString(R.string.notice_credentials_cleared)), noticeTexts())
@@ -222,7 +219,6 @@ class ScheduleViewModelCredentialsTest {
         override suspend fun refresh(source: DataSourceType): RefreshResult =
             RefreshResult.Failure(AppError.Unreachable)
 
-        // 本测试只跑凭据相关路径，不碰公共池；给中性空实现
         override suspend fun poolSummaries(): PoolListResult = PoolListResult.Success(emptyList())
         override suspend fun refreshFromPool(key: String): RefreshResult =
             RefreshResult.Failure(AppError.Unreachable)
@@ -231,7 +227,6 @@ class ScheduleViewModelCredentialsTest {
         override suspend fun loadSample() = null
     }
 
-    /** 空内容即可：[ScheduleViewModel.buildState] 拿不到时会回退到 `TimeTableDefaults`。 */
     private class FakeGradesRepository : GradesRepository {
         override val grades: Flow<Grades?> = MutableStateFlow(null)
         override suspend fun cached(): Grades? = null
@@ -263,7 +258,6 @@ class ScheduleViewModelCredentialsTest {
         override suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError? = null
         override suspend fun logout(source: DataSourceType) = Unit
 
-        /** 本测试只跑凭据路径，不碰拉取流程：没有会话即可。 */
         override suspend fun activeSession(source: DataSourceType): LoginSession? = null
     }
 

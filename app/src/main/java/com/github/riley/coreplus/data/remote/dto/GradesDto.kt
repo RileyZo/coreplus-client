@@ -8,16 +8,11 @@ import com.github.riley.coreplus.domain.model.GradesSummary
 import kotlinx.serialization.Serializable
 
 /**
- * `GET /grades` 的响应（契约见 `grades.md`）。
+ * `GET /grades` 的响应。
  *
- * 三个与课表 DTO 一致的防御姿态：
- * 1. 所有非关键字段带默认值，后端漏发某个字段不至于让整份成绩解析失败；
- * 2. 文本字段经 [CourseText.field] 清洗（断空格转普通空格 + trim），
- *    上游教务页面的 `&nbsp;` 经常被原样转发；
- * 3. 映射时丢弃脏条目（课程名为空的记录、学期名为空的分组），而不是整份失败。
- *
- * [GradesCourseDto.score] 保持 **String 原文**：百分制与五级制（优/良/中/及格/不合格）
- * 混合下发，数值化会丢掉五级制信息。
+ * 非关键字段均带默认值；文本字段经 [CourseText.field] 清洗（断空格转普通空格 + trim）；
+ * 映射时丢弃课程名为空的记录与学期名为空的分组，而不是整份失败。
+ * [GradesCourseDto.score] 保持 String 原文（百分制与五级制混合下发）。
  */
 @Serializable
 data class GradesResponseDto(
@@ -33,7 +28,7 @@ data class GradesResponseDto(
 data class GradesSummaryDto(
     val courseCount: Int = 0,
     val totalCredits: Double = 0.0,
-    /** 可空：上游页面没印时后端不自行加权。 */
+    /** 可空：上游未提供时为 null。 */
     val averageGradePoint: Double? = null,
     /** 可空，同上。 */
     val averageScore: Double? = null,
@@ -45,10 +40,7 @@ data class GradeTermDto(
     val courses: List<GradesCourseDto> = emptyList(),
 )
 
-/**
- * 一条成绩记录。字段与契约一一对应；上游留空时后端下发 `""` 而不是省略，
- * 但默认值仍然给全，防御后端契约外的缺失。
- */
+/** 一条成绩记录；上游留空时后端下发 `""` 而不是省略，字段默认值给全。 */
 @Serializable
 data class GradesCourseDto(
     val id: String = "",
@@ -72,13 +64,9 @@ data class GradesCourseDto(
 // region DTO → 领域模型映射
 
 /**
- * 把响应映射为领域模型 [Grades]。
- *
- * 刻意**不排序、不合并**：契约保证学期升序、组内保持上游页行序，
- * 同一门课的正常考试与补考是两条记录，首版忠实呈现。
- * 展示顺序（最新学期在前）由 ViewModel 派生，缓存保持服务端原序。
- *
- * [totalCourses] 以服务端为准（去重口径只有后端知道）；缺失或非法时退化为记录条数。
+ * 把响应映射为领域模型 [Grades]：不排序、不合并，缓存保持服务端原序
+ * （契约保证学期升序、组内保持上游页行序，正常考试与补考是两条记录）。
+ * 展示顺序由 ViewModel 派生；[totalCourses] 以服务端为准，缺失或非法时退化为记录条数。
  */
 fun GradesResponseDto.toGrades(): Grades {
     val mappedTerms = terms.asSequence()
@@ -114,11 +102,9 @@ private fun GradeTermDto.toGradeTerm(): GradeTerm {
 }
 
 /**
- * 映射单条记录；课程名清洗后为空时返回 null 表示**丢弃这一条**，
- * 而不是让整份成绩失败（与 `CourseDto.toCourse` 同姿态）。
+ * 映射单条记录；课程名清洗后为空时返回 null 表示**丢弃这一条**。
  *
- * id 缺失时按「学期 + 课程编号 + 组内序号」合成，保证列表 key 不冲突；
- * 服务端契约保证下发稳定 id，合成只是防御。
+ * id 缺失时按「学期 + 课程编号 + [index]」合成，保证列表 key 不冲突。
  */
 private fun GradesCourseDto.toGradeCourse(term: String, index: Int): GradeCourse? {
     val cleanName = CourseText.field(courseName)

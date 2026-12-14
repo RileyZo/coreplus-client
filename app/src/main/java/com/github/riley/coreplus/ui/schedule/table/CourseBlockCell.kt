@@ -35,9 +35,7 @@ import com.github.riley.coreplus.ui.theme.alertColor
 import com.github.riley.coreplus.ui.theme.courseColor
 
 /**
- * 表格里的一个课程块。
- *
- * 块内分成三个槽位（技术设计文档 §6.2 / §6.7）：
+ * 表格里的一个课程块，块内分成三个槽位：
  *
  * | 槽位 | 内容 | 宽度自适应 | 纵向空间不足时 |
  * |---|---|---|---|
@@ -45,21 +43,17 @@ import com.github.riley.coreplus.ui.theme.courseColor
  * | 信息组 | 教师 / 分组，紧跟课程名 | 整组共用一个倍率，缩了则居中 | **最先让位**，组内分组 → 教师 |
  * | 行动组 | 错峰 / 楼栋 / 房间，贴底 | 同上 | 信息组让完、课程名只剩一行之后才让位 |
  *
- * 标签由 [blockTagGroups] 统一派生，布局代码只认「课程名行 + 两个标签组」，
- * 因此再加一种标签不需要改本文件。显示逻辑：
+ * 标签由 [blockTagGroups] 统一派生，布局只认「课程名行 + 两个标签组」。显示规则：
  * 1. 课程名称：按**当前块宽**自适应分行，垂直靠顶；列变宽（例如关掉「显示周末」）时
  *    一行会多装几个字，括号组、英文单词等整体不会被劈成两半，详见 [splitCourseName]
- * 2. 标签组：**不允许换行**；以组内最宽的一条为准整组缩放（[groupWidthScale]），
- *    放得下时原尺寸靠左，放不下时整组缩小并居中。窄标签会被最宽的「连坐」缩小，
- *    换来整组左右边缘对齐
- * 3. 符号处理：全角转半角（[processHalfWidth]），括号只占半格，断行更紧凑
+ * 2. 标签组**不换行**；以组内最宽的一条为准整组缩放（[groupWidthScale]），
+ *    放得下时原尺寸靠左，放不下时整组缩小并居中，整组左右边缘对齐
+ * 3. 符号处理：全角转半角（[processHalfWidth]），括号只占半格
  *
- * 上课地点不再是一段专用的贴底代码，而是行动组里的两条普通标签（楼栋 / 房间），
- * 因此「地点恒为两行」「两行共用一个倍率」「两行同生共死」都由标签模型自身保证。
+ * 地点恒为两行（楼栋 / 房间），与信息组共用同一套组级缩放、对齐与让位规则。
  *
  * 纵向空间不足时由 [selectVisibleContent] 分级让位：信息组 → 课程名省略 → 行动组，
  * 每级都让到底才轮到下一级；全部让完仍放不下就裁切兜底。
- * 被丢掉的信息仍可在课程详情弹窗里看到。
  */
 @Composable
 fun CourseBlockCell(
@@ -72,7 +66,7 @@ fun CourseBlockCell(
     val staggeredLabel = stringResource(R.string.course_tag_staggered)
     val alert = alertColor()
 
-    // 标签只依赖块数据与文案，与块的实际尺寸无关，因此能在测量之前就定下来
+    // 标签派生只依赖块数据与文案，不依赖块尺寸（可在测量之前定下）
     val groups = remember(block, staggeredLabel) { blockTagGroups(block, staggeredLabel) }
 
     val baseStyle = MaterialTheme.typography.labelSmall
@@ -87,14 +81,13 @@ fun CourseBlockCell(
         color = color.content.copy(alpha = TagAlpha),
         lineHeight = LineHeightText,
     )
-    // ALERT 标签：错峰下课，改用提醒色（不随课程配色变，否则在橙色系的块上就看不出来了）
+    // ALERT 标签：错峰下课用提醒色，不随课程配色变化
     val alertTagStyle = baseStyle.copy(
         fontSize = TagFontSize,
         color = alert,
         lineHeight = LineHeightText,
     )
-    // NORMAL 标签：地点两行，与课程名同字号、全浓度——它是行动信息，不该被淡化。
-    // 行高贴着字号（Compose 默认已不含字体上下留白），缩放后才能真的「紧靠」块底
+    // NORMAL 标签：地点两行，与课程名同字号、全浓度；行高贴着字号（Compose 默认不含字体上下留白）
     val locationTagStyle = baseStyle.copy(
         color = color.content,
         lineHeight = baseStyle.fontSize * LocationLineHeightRatio,
@@ -107,8 +100,7 @@ fun CourseBlockCell(
         )
     }
 
-    // 图片模式下只轻微透底：CourseColor 是手工校验过的成对配色，
-    // 文字对比度是底线，前景色不动；纯色模式保持不透明（零回归）
+    // 图片模式下背景只轻微透底，前景色不跟随背景模式；纯色模式不透明
     val backgroundAlpha = if (LocalImageBackgroundActive.current) CourseBlockImageAlpha else 1f
     Box(
         modifier = modifier
@@ -133,14 +125,11 @@ fun CourseBlockCell(
 /**
  * 课程块内容：顶部排课程名与信息组，行动组贴底。
  *
- * 用 [BoxWithConstraints] 拿到「边距内」的可用宽高（外层的 [CellPadding] 与
- * [CellInnerPadding] 已被扣掉），再据此算出：
- * - 课程名每行能放几个全角字（[nameLineWidth]）：列变宽时一行装更多字，
- *   关掉「显示周末」后不会仍然死板地两字一行；
- * - 两个标签组各自的缩放倍率与对齐（[resolveTagGroup]）：只依赖宽度；
- * - 保留几行课程名、哪些标签（[selectVisibleContent]）：只依赖高度，
- *   于是「先测量、后取舍」的次序是单向的，不会互相回头改口径；
- * - 课程名被省略时的末行文本（[ellipsizeName]）。
+ * [BoxWithConstraints] 给出扣掉 [CellPadding] / [CellInnerPadding] 之后的可用宽高：
+ * - 课程名每行的全角字数（[nameLineWidth]）与标签组的缩放倍率、对齐（[resolveTagGroup]）只依赖宽度；
+ * - 保留几行课程名、哪些标签（[selectVisibleContent]）只依赖高度；
+ *   「先按宽度测量、再按高度取舍」单向进行，不回头改口径；
+ * - 课程名被省略时的末行文本由 [ellipsizeName] 给出。
  */
 @Composable
 private fun CourseBlockContent(
@@ -157,16 +146,16 @@ private fun CourseBlockContent(
         val contentWidthPx = constraints.maxWidth
         val contentHeightPx = constraints.maxHeight
 
-        // 课程名按当前块宽分行：列宽变了，每行的字数也跟着变
+        // 课程名按当前块宽分行
         val nameLines = remember(name, nameStyle, contentWidthPx, textMeasurer) {
             splitCourseName(name, nameLineWidth(textMeasurer, nameStyle, contentWidthPx))
         }
-        // 逐行记高度而不是只记总高：取舍要按「保留前几行」累计
+        // 逐行记高度：取舍按「保留前 N 行」累计
         val nameLineHeightsPx = remember(nameLines, nameStyle, textMeasurer) {
             nameLines.map { textMeasurer.measure(it, nameStyle, maxLines = 1).size.height }
         }
 
-        // 标签组：先按块宽定整组倍率与对齐（只依赖宽度），量出各行高度后才能参与纵向取舍
+        // 标签组：先按块宽定倍率与对齐，各行高度供纵向取舍
         val infoGroup = remember(groups.info, tagStyles, contentWidthPx, textMeasurer) {
             resolveTagGroup(textMeasurer, groups.info, tagStyles, contentWidthPx.toFloat(), MinInfoScale)
         }
@@ -174,7 +163,7 @@ private fun CourseBlockContent(
             resolveTagGroup(textMeasurer, groups.action, tagStyles, contentWidthPx.toFloat(), MinActionScale)
         }
 
-        // 分级让位：信息组 → 课程名逐行省略 → 行动组；课程名至少留一行，其余靠裁切兜底
+        // 分级让位：信息组 → 课程名逐行省略 → 行动组
         val visible = remember(
             nameLineHeightsPx,
             infoGroup,
@@ -260,8 +249,8 @@ private fun BlockText(
 /**
  * 把一个标签组按当前块宽解析成可直接渲染的 [ResolvedTagGroup]。
  *
- * 组内每条标签的**基准样式可以不同**（地点是 labelSmall、其余是 9sp），
- * 但共用同一个缩放倍率，因此整组左右边缘对齐；倍率上限恒为 1（只缩不放）。
+ * 组内每条标签的基准样式可以不同（地点 labelSmall、其余 9sp），但共用同一个缩放倍率；
+ * 倍率上限恒为 1（只缩不放），下限由 [minScale] 给定。
  */
 private fun resolveTagGroup(
     textMeasurer: TextMeasurer,
@@ -286,11 +275,7 @@ private fun resolveTagGroup(
     return ResolvedTagGroup(resolved, alignForScale(scale, 1f))
 }
 
-/**
- * 只保留课程名的前 [lineCount] 行；确实被省略时给末行补省略号。
- *
- * 未触发省略（[lineCount] 够装下所有行）时原样返回，维持「不画省略号」的现状。
- */
+/** 只保留课程名的前 [lineCount] 行；确实被省略时给末行补省略号，未触发省略时原样返回。 */
 private fun ellipsizeName(
     nameLines: List<String>,
     lineCount: Int,
@@ -305,10 +290,9 @@ private fun ellipsizeName(
 }
 
 /**
- * 把一行文本截短到「文本 + …」正好放得进 [availableWidthPx]。
+ * 把一行文本截短到「文本 + …」正好放得进 [availableWidthPx]，按实测宽度逐字回退。
  *
- * 逐字回退而不是按比例截断：CJK 与半角混排时按字符数估宽会偏，实测才准。
- * 一个字符都放不下时只留省略号，至少表示「还有内容」。
+ * @return 一个字符都放不下时返回单个省略号
  */
 private fun ellipsizeToWidth(
     text: String,
@@ -328,15 +312,11 @@ private fun ellipsizeToWidth(
 }
 
 /**
- * 让组内每一行都放得进 [availableWidthPx] 所需的统一倍率，**不做 clamp**。
+ * 让组内每一行都放得进 [availableWidthPx] 所需的统一倍率，**不做 clamp**：
+ * 放得下时倍率 ≥ 1，由调用方夹到 1，预算另扣除 [FitSafetyPx]。
  *
- * 宽度随倍率线性缩放（前提是 [scaledBy] 把字号与字距一起缩），
- * 所以「每条各自需要的倍率」取最小值即为整组的倍率；
- * 等价于用基准样式量一遍、取最宽的那条来算。放得下时倍率 ≥ 1，由调用方夹到 1，
- * 并额外留 [FitSafetyPx] 的余量。
- *
- * 组内基准样式可能不同（地点 labelSmall、其余 9sp），因此逐条按自己的样式测量，
- * 而不是沿用「同一样式量多行」的写法。
+ * 宽度与倍率成正比（依赖 [scaledBy] 同时缩放字号与字距），故取每条所需倍率的最小值。
+ * 组内基准样式可以不同（地点 labelSmall、其余 9sp），逐条按各自样式测量。
  */
 internal fun groupWidthScale(
     textMeasurer: TextMeasurer,
@@ -346,8 +326,7 @@ internal fun groupWidthScale(
 ): Float {
     if (tags.isEmpty() || (availableWidthPx <= 0f)) return 1f
 
-    // 留 1px 余量：倍率正好等于「铺满」时，亚像素舍入仍可能多出一个字宽，
-    // 而 maxLines = 1 会把溢出的那一整个字丢掉，宁可留一点空白
+    // 预算扣除 1px 余量（亚像素舍入容差）
     val budget = availableWidthPx - FitSafetyPx
     return tags.minOf { tag ->
         val measured = textMeasurer
@@ -360,20 +339,15 @@ internal fun groupWidthScale(
 }
 
 /**
- * 由缩放倍率定水平对齐：已到 [maxScale]（即没被缩小）→ 靠左；还在缩小 → 居中。
- *
- * 居中是因为缩小后文本比块窄，居中比贴着左边留一大块空白更好看；
- * 而没被缩小时靠左，可以让多行文本的左边缘对齐成一条线。
- * 一次判定作用于整组，组内各行才不会左右错开。
+ * 由缩放倍率定水平对齐：已到 [maxScale]（没被缩小）→ 靠左，被缩小 → 居中。
+ * 一次判定作用于整组，组内各行不错开。
  */
 internal fun alignForScale(scale: Float, maxScale: Float): TextAlign =
     if (scale >= maxScale - ScaleEpsilon) TextAlign.Start else TextAlign.Center
 
 /**
  * 当前块宽能放下几个全角字符，作为 [splitCourseName] 的行宽预算。
- *
- * 用「国」当标尺实测一个全角字的像素宽，再取整——宁可留白，
- * 也不让最后一格被 [TextOverflow.Clip] 切掉半个字。
+ * 用标尺字 [FullWidthRuler] 实测全角宽度后向下取整；量不到时返回 [DefaultNameLineWidth]。
  */
 private fun nameLineWidth(
     textMeasurer: TextMeasurer,
@@ -385,17 +359,12 @@ private fun nameLineWidth(
     val fullWidthPx = textMeasurer.measure(FullWidthRuler, style, maxLines = 1).size.width
     if (fullWidthPx <= 0) return DefaultNameLineWidth
 
-    // 两个像素宽度都是 Int，整数除法天然向下取整
     return (availableWidthPx / fullWidthPx).coerceAtLeast(1).toFloat()
 }
 
 /**
  * 按倍率缩放字号、字距与行高，单位（sp）保持不变。
- *
- * 三个字距相关项必须一起缩：[groupWidthScale] 假设「文本宽度与倍率成正比」，
- * 而 `labelSmall` 自带 0.5sp 字距，只缩字号的话每字宽度只降一点点，
- * 算出来「刚好放得下」的倍率实际仍然超宽——`maxLines = 1` 会把最后一个字
- * 直接折到看不见的第二行，表现为「错峰下课」莫名少了个「课」字。
+ * 三项必须一起缩：[groupWidthScale] 依赖「文本宽度与倍率成正比」。
  */
 private fun TextStyle.scaledBy(scale: Float): TextStyle =
     if (scale == 1f) {
@@ -408,7 +377,7 @@ private fun TextStyle.scaledBy(scale: Float): TextStyle =
         )
     }
 
-/** 块与相邻块之间的外边距，留出网格线的视觉空隙。 */
+/** 块与相邻块之间的外边距。 */
 private val CellPadding = 1.5.dp
 
 /** 圆角半径。 */
@@ -428,13 +397,13 @@ private const val TagAlpha = 0.7f
 /** 行与行之间的空隙。 */
 private val LineGap = 2.dp
 
-/** 地点行高相对字号的比例：贴着字号，两行才显得成组、也才贴得住块底。 */
+/** 地点行高相对字号的比例。 */
 private const val LocationLineHeightRatio = 1.1f
 
-/** 行动组缩放下限：再小就读不出地点了，宁可裁掉。 */
+/** 行动组缩放下限，低于此值改为裁切。 */
 private const val MinActionScale = 0.5f
 
-/** 信息组缩放下限：同样宁可不画也不画到读不出来。 */
+/** 信息组缩放下限。 */
 private const val MinInfoScale = 0.6f
 
 /** 判断是否已经顶到缩放上限的容差。 */
@@ -446,7 +415,7 @@ private const val FitSafetyPx = 1f
 /** 量全角宽度的标尺字：CJK 汉字的字宽恒为一个全角。 */
 private const val FullWidthRuler = "国"
 
-/** 量不到宽度时的兜底行宽，与旧版「每行 2 字」一致。 */
+/** 量不到宽度时的兜底行宽（全角字符数）。 */
 private const val DefaultNameLineWidth = 2f
 
 /** 课程名被省略时补在末行末尾的符号。 */

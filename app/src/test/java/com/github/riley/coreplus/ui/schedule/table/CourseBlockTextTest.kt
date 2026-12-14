@@ -7,14 +7,13 @@ import org.junit.Test
 /**
  * [splitCourseName] 的单元测试。
  *
- * 重点是「括号不能被劈成两半」：`形势与政策（五）` 过去会被切成 `策（` / `五）`，
- * 现在必须整组留在同一行。同时覆盖英数串、避头标点、超长片段兜底等场景。
+ * 重点是「括号不能被劈成两半」。同时覆盖英数串、避头标点、超长片段兜底。
  */
 class CourseBlockTextTest {
 
     @Test
     fun `should keep bracket group on one line`() {
-        // 核心回归用例：括号组 (五) 是一个整体，绝不出现 "策(" / "五)"
+        // 括号组 (五) 是一个整体，绝不出现 "策(" / "五)"
         val result = splitCourseName("形势与政策(五)")
 
         assertEquals(listOf("形势", "与政", "策", "(五)"), result)
@@ -22,7 +21,7 @@ class CourseBlockTextTest {
 
     @Test
     fun `should convert full width parentheses to half width`() {
-        // 全角（五）先转半角，宽度从 9 格降到 8 格，断行结果与半角输入一致
+        // 全角转半角后宽度从 9 格降到 8 格
         val fullWidth = splitCourseName("形势与政策（五）")
         val halfWidth = splitCourseName("形势与政策(五)")
 
@@ -79,7 +78,7 @@ class CourseBlockTextTest {
 
     @Test
     fun `should fall back to char chunking when a bracket group overflows`() {
-        // (篮球) 有 3 格宽，一行放不下；退化成均分，至少不会溢出被裁
+        // "(篮球)" 宽 3 格，超过一行预算，退化为按字符均分
         val result = splitCourseName("体育(篮球)")
 
         assertEquals(listOf("体育", "(篮", "球)"), result)
@@ -102,7 +101,7 @@ class CourseBlockTextTest {
 
     @Test
     fun `should respect a wider line budget`() {
-        // 列更宽时（平板横屏）同样的算法能排更少的行
+        // lineWidth 是每行的宽度预算（格）
         val result = splitCourseName("形势与政策(五)", lineWidth = 4f)
 
         assertEquals(listOf("形势与政", "策(五)"), result)

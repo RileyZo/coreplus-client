@@ -13,20 +13,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [ScheduleHtmlParser] 的单元测试。
+ * [ScheduleHtmlParser] 的单元测试。主数据源为入库的脱敏夹具
+ * `app/src/test/resources/fixtures/schedule_example.html`（页面骨架与真实响应一致）。
+ * 夹具表达不了的形态用最小合成 HTML（见 [minimalPage]）：
+ * 下拉框项数与课程范围错位（夹具下拉框恒为 30 项）、整周无课断档。
  *
- * 主数据源是**入库的脱敏夹具** `app/src/test/resources/fixtures/schedule_example.html`：
- * 上游课表页面去掉无关内容、并把课程名 / 教师 / 楼名换成占位符之后的版本，页面骨架
- * （30 项周次下拉框、6 个课程行 × 周一~周日、叠放格、备注行、紧随其后的
- * `#dataTables` 无课表课程表）与真实响应一致。未经删减的原始页面含真实个人信息，
- * 只存本机、不入库，本文件不读它 —— 所以每条用例在任何 clone 与 CI 上都会真正执行，
- * 不再有「本机没夹具就跳过」的 assumeTrue。
- *
- * 夹具表达不了的形态才用最小合成 HTML（见 [minimalPage]）：
- * 周次下拉框与课程范围错位（夹具的下拉框恒为 30 项）、以及整周无课的断档
- * （夹具里 1..16 周周周有课）。
- *
- * ## 夹具的 timetable 骨架（s = 大节 = 行号；「课程 周次 教室」，空列省略）
+ * 夹具的 timetable 骨架（s = 大节 = 行号；「课程 周次 教室」，空列省略）
  *
  * ```text
  * s1  周一 A 1-3,6-12 A楼101 | 周二 B 1-4,6-16 B楼307 | 周三 A 1-12 A楼101
@@ -46,7 +38,7 @@ import org.junit.Test
  */
 class ScheduleHtmlParserTest {
 
-    /** 按「周 + 星期 + 大节」取课，取不到返回 null，便于断言。 */
+    /** 按「周 + 星期 + 大节」取课；取不到返回 null。 */
     private fun courseAt(week: Int, weekday: Weekday, bigSection: Int): Course? =
         schedule.week(week)?.courseAt(weekday, bigSection)
 
@@ -54,16 +46,14 @@ class ScheduleHtmlParserTest {
     private fun coursesNamed(week: Int, name: String): List<Course> =
         schedule.week(week)!!.courses.filter { it.name == name }
 
-    /** 整学期解析出的全部课程名，用于确认某些内容压根没被当成课程。 */
+    /** 整学期解析出的全部课程名（去重）。 */
     private val allNames: List<String> get() = schedule.weeks.flatMap { it.courses }.map { it.name }.distinct()
 
-    // region 整页形态：真实页面的骨架能否被完整吃下
+    // region 整页形态
 
     @Test
     fun `the real page ignores its 30 week selector and follows the courses`() {
-        // 页面顶部的 `select#zc` 看着像学期总周数的来源，但解析器**刻意不读**它
-        // （实测与学期长短无关、恒为 30）。下面这条用例钉住这个决定，
-        // 免得以后有人把它「修」回去：夹具下拉框列到第 30 周，课程只排到第 16 周。
+        // 解析器不读 `select#zc`：实测恒为 30 项，与学期长短无关。
         assertTrue("夹具应保留 30 项周次下拉框", fixtureHtml.contains("id=\"zc\""))
         assertTrue("夹具应保留第 30 周这个选项", fixtureHtml.contains("第30周"))
 
@@ -73,16 +63,14 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `exam weeks are not invented beyond the last course week`() {
-        // 考试周没课、也不出现在任何周次范围里，缓存不该有第 17 周。
-        // 让它在周次选择器里可见是展示层的职责（WeekCalculator.visibleWeekUpperBound），
-        // 解析器只负责忠实于课表数据。
+        // 解析器只按课表数据建周；考试周的展示由上层负责。
         assertNull("第 17 周不该凭空造出来", schedule.week(17))
         assertNull(schedule.week(30))
     }
 
     @Test
     fun `every course on the page survives into the cache`() {
-        // 数字来自本文件开头的骨架表逐格展开的结果，整页改版或解析漏格时这条会先响起来。
+        // 103 来自文件开头骨架表逐格展开。
         assertEquals(103, schedule.courseCount)
         assertEquals(7, schedule.week(1)!!.courses.size)
         assertEquals(6, schedule.week(13)!!.courses.size)
@@ -91,8 +79,7 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `the remark row and the no-timetable course table produce no courses`() {
-        // 「备注:」行在 timetable 内但没有课程 div，大节序号靠 div 判定才不会把它算成第七大节；
-        // `#dataTables`（无课表课程）是 timetable 之后的另一张表，压根不在选取范围内。
+        // 「备注:」行在 timetable 内但无课程 div；`#dataTables` 在 timetable 之后。
         assertTrue("备注行不该产出课程：$allNames", allNames.none { it.contains("备注") })
         assertTrue("无课表课程表不该产出课程：$allNames", allNames.none { it.contains("无课表") })
         assertFalse("备注行里的教师不该混进来", schedule.weeks.flatMap { it.courses }.any { it.teacher == "教师X" })
@@ -100,14 +87,13 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `big section index follows course rows and ignores the header row`() {
-        // 第四大节（第 4 个课程行）周二排了「测试课程A 7(周)」：它必须是大节 4，
-        // 表头行不算大节，否则整表的大节号会集体错位一格。
+        // 表头行不计入大节；第四大节 = 第 4 个课程行。
         val bigSection4 = courseAt(7, Weekday.TUESDAY, 4)
         assertNotNull("第四大节周二第 7 周应有课", bigSection4)
         assertEquals("测试课程A", bigSection4!!.name)
         assertEquals(4, bigSection4.bigSection)
 
-        // 第五、六大节整行都是空格子，不产生课程，因此最大大节号就是 4
+        // 第五、六大节整行为空格子。
         assertTrue(
             "不该出现比第四大节更大的编号",
             schedule.weeks.flatMap { it.courses }.none { it.bigSection > 4 },
@@ -136,15 +122,13 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `stacked cell does not leak a course into the other course's weeks`() {
-        // 回归：修复前名称取第一段、教师/教室/周次被最后一段覆盖，
-        // 于是第 8 周会冒出「测试课程D / 教师戊 / E楼504」这门不存在的课。
         assertTrue("第 8 周不该出现测试课程D", coursesNamed(8, "测试课程D").isEmpty())
         assertTrue("第 13 周不该出现测试课程E", coursesNamed(13, "测试课程E").isEmpty())
     }
 
     @Test
     fun `single course cell prefers the detail div so teacher is present`() {
-        // kbcontent1（缩略）里没有教师，kbcontent（详情）里才有；取到教师即说明用的是详情 div。
+        // 教师只在 kbcontent（详情）div 里。
         val course = courseAt(1, Weekday.MONDAY, 1)
         assertNotNull(course)
         assertEquals("测试课程A", course!!.name)
@@ -237,7 +221,7 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `a week selector shorter than the courses does not trim them`() {
-        // 下拉框只有 10 周（页面改版或被过滤），但课程排到了第 16 周 → 一律按课程数据
+        // 下拉框 10 周 < 课程 16 周：一律按课程数据。
         val parsed = ScheduleHtmlParser.parse(minimalPage("1-16(周)", weekOptionCount = 10))
 
         assertEquals(16, parsed.totalWeeks)
@@ -255,8 +239,7 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `a week with no courses at all is still emitted as an empty record`() {
-        // 夹具里 1..16 周周周有课，断档整周无课的形态只能合成：
-        // 第 4 周必须是「有记录但没课」，否则缓存里会缺一条，与 Schedule 的整体覆盖语义冲突。
+        // 夹具 1..16 周周周有课，整周断档需合成；第 4 周须为「有记录但无课」。
         val parsed = ScheduleHtmlParser.parse(minimalPage("1-3,5-6(周)"))
 
         assertEquals((1..6).toList(), parsed.weeks.map { it.weekNumber })
@@ -270,9 +253,7 @@ class ScheduleHtmlParserTest {
 
     @Test
     fun `a login page coming back instead of the timetable is rejected`() {
-        // 会话过期时教务系统会把登录页当课表返回（登录失败页），或者把门户首页
-        // （登录成功页）留在会话里。两种都不是课表，解析器必须明确报错，
-        // 让上层走「重新登录 / 保留旧缓存」，而不是静默产出一张空课表。
+        // 登录页（失败页 / 门户首页）不是课表：必须报错，不得静默产出空课表。
         listOf(LOGIN_FAILURE_FIXTURE, LOGIN_SUCCESS_FIXTURE).forEach { path ->
             val error = assertThrows(
                 "夹具 $path 不是课表页，解析应当失败",
@@ -288,9 +269,6 @@ class ScheduleHtmlParserTest {
     /**
      * 最小课表页面：周一第一大节一门「测试课程A / 教师甲 / A楼101」，
      * 周次范围由 [weekRange] 决定，顶部可选地放一个 [weekOptionCount] 项的 `select#zc`。
-     *
-     * 只用于夹具表达不了的形态（下拉框长度与课程范围错位、整周无课）；
-     * 凡真实页面已有的结构，一律直接跑夹具。
      */
     private fun minimalPage(weekRange: String, weekOptionCount: Int? = null): String = buildString {
         append("<html><body><table id=\"timetable\">")
@@ -312,24 +290,19 @@ class ScheduleHtmlParserTest {
         /** 脱敏后的上游课表完整页面，位于 `app/src/test/resources/` 下。 */
         const val SCHEDULE_FIXTURE = "fixtures/schedule_example.html"
 
-        /** 登录失败页（会话过期时会被当成课表返回）。 */
+        /** 登录失败页夹具。 */
         const val LOGIN_FAILURE_FIXTURE = "fixtures/login_failure_example.html"
 
-        /** 登录成功页 / 门户首页（同样不是课表）。 */
+        /** 登录成功页 / 门户首页夹具。 */
         const val LOGIN_SUCCESS_FIXTURE = "fixtures/login_success_example.html"
 
         /** 夹具原文。 */
         val fixtureHtml: String = readResource(SCHEDULE_FIXTURE)
 
-        /** 夹具的解析结果：整页只解析一次，各用例取不同切面断言。 */
+        /** 夹具的解析结果：整页只解析一次。 */
         val schedule: Schedule = ScheduleHtmlParser.parse(fixtureHtml)
 
-        /**
-         * 从 classpath 读夹具文本。
-         *
-         * 显式按 UTF-8 解码：Gradle 测试 JVM 的 `file.encoding` 在中文 Windows 上未必是 UTF-8，
-         * 用平台默认编码读会把课程名读成乱码。
-         */
+        /** 从 classpath 按 UTF-8 读夹具文本。 */
         fun readResource(path: String): String {
             val stream = checkNotNull(ScheduleHtmlParserTest::class.java.classLoader?.getResourceAsStream(path)) {
                 "缺少测试夹具 $path：它应在 app/src/test/resources/ 下并与仓库一起入库"

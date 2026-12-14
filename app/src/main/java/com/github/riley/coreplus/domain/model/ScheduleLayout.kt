@@ -4,11 +4,7 @@ import androidx.annotation.DrawableRes
 import com.github.riley.coreplus.R
 
 /**
- * 课表的展示布局。
- *
- * 技术设计文档 §6.1 要求预留的抽象：UI 层根据本枚举选择不同的 Composable 实现，
- * 但共享同一个 `ScheduleUiState`。两者都已实现：[TABLE] 是「星期 × 小节」的网格，
- * [LIST] 一次只看一天。
+ * 课表的展示布局：[TABLE] 为「星期 × 小节」网格，[LIST] 一次只看一天。
  *
  * 用户的选择会被持久化，重启后恢复。
  *

@@ -10,11 +10,8 @@ import org.junit.Test
 import java.time.LocalTime
 
 /**
- * [StaggeredDismissal] 的单元测试。
- *
- * 覆盖三件事：楼栋名单匹配、按单条课程记录判定、以及作息表平移。
- * 平移用例同时钉住「其余大节逐字节不变」与「不修改入参」——后者一旦被破坏，
- * 关闭开关后时间轴就再也回不到原样了。
+ * [StaggeredDismissal] 契约：楼栋名单匹配、按单条课程记录判定、作息表平移。
+ * 平移只改第 2 大节，其余大节逐字节不变，且不修改入参。
  */
 class StaggeredDismissalTest {
 
@@ -45,14 +42,14 @@ class StaggeredDismissalTest {
 
     @Test
     fun `should match the lecture hall whose name does not end with a building suffix`() {
-        // 名单里「潇湘大讲堂」不以「楼」结尾，靠后缀启发式会漏，只能查名单
+        // 「潇湘大讲堂」不以「楼」结尾，只能靠名单命中。
         assertTrue(StaggeredDismissal.isStaggeredBuilding("潇湘大讲堂"))
         assertTrue(StaggeredDismissal.isStaggeredBuilding("潇湘大讲堂301"))
     }
 
     @Test
     fun `should match when location carries a campus prefix`() {
-        // 用包含匹配而非前缀匹配，才能覆盖「北院尚美楼605」这类写法
+        // 包含匹配，非前缀匹配。
         assertTrue(StaggeredDismissal.isStaggeredBuilding("北院尚美楼605"))
     }
 
@@ -102,7 +99,7 @@ class StaggeredDismissalTest {
 
     @Test
     fun `should NOT apply to other big sections even in a listed building`() {
-        // 判定只看单条记录自己的大节号，第 1、3 大节即使在名单内楼栋也不算错峰下课
+        // 判定只看单条记录自己的大节号。
         listOf(1, 3, 4, 5).forEach { bigSection ->
             assertFalse(
                 "第 $bigSection 大节不应命中",

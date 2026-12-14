@@ -42,20 +42,9 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * 后端 HTTP 接口服务。
  *
- * 三个约定：
- *
- * 1. **不向外抛业务异常**。所有方法返回 [ApiResult]，Ktor 异常与 HTTP 错误码在 [execute] 内
- *    统一翻译成 [AppError]，Repository 层因此不需要写 try/catch。
- * 2. **不用 `expectSuccess = true`**。Ktor 的自动校验会在读 body 之前就抛异常，
- *    导致拿不到后端的错误信封（`{code, message}`）。这里手动检查状态码，
- *    保证错误响应体一定能被读到并解析出 `code`——客户端要靠它决定「是否自动换验证码」，
- *    而 `429` 的 `Retry-After` 头的正是刷新倒计时的权威来源。
- * 3. **协程取消必须原样抛出**，不能被 catch 成网络错误，否则界面会卡在加载态。
- *
- * 响应体用 [Json] 手动解码而非 `response.body()`，一是为了与本地缓存共用同一套 `Json` 配置
- * （`ignoreUnknownKeys` / `coerceInputValues` 等），行为完全一致、便于排查；
- * 二是因为空响应体会让 `body()` 抛 `NoContentTransformationException`，
- * 而手动解码能把它统一归入 [AppError.MalformedResponse]。
+ * 1. 不向外抛业务异常，Ktor 异常与 HTTP 错误码在 [execute] 内统一翻译成 [AppError]。
+ * 2. 不使用 `expectSuccess`，状态码手动检查，错误响应体须被完整读取并解析出 `code`。
+ * 3. 协程取消原样抛出，不得归为网络错误。
  */
 @Singleton
 class CorePlusApi @Inject constructor(
@@ -64,15 +53,7 @@ class CorePlusApi @Inject constructor(
     private val sessionManager: BackendSessionManager,
 ) {
 
-    /**
-     * 会话由 [BackendSessionManager] 持有，本类不再存储任何凭据。
-     *
-     * 改造前这里是一个 `@Volatile private var token`；现在 token 连同姓名、学号、
-     * 过期时刻与两份冷却截止时刻一起被存成一个
-     * [com.github.riley.coreplus.domain.model.LoginSession]，并且**加密落盘**
-     * （技术设计文档 §1 已随中转站改为纯冷却而修订）。本类只做三件事：
-     * 取 token 拼 `Authorization`、发请求、把拉取结果回写给会话的冷却记账。
-     */
+    /** 会话由 [BackendSessionManager] 持有，本类不存储凭据。 */
 
     /** `GET /api/auth/captcha`。 */
     suspend fun fetchCaptcha(): ApiResult<CaptchaResponseDto> =
@@ -81,10 +62,7 @@ class CorePlusApi @Inject constructor(
     /**
      * `POST /api/auth/login`。
      *
-     * 请求体含明文密码，日志层已把本请求整体过滤掉（见 `di/NetworkModule`）。
-     * 本方法**不写会话**——响应里的姓名/学号/冷却字段需要换算成绝对时刻，
-     * 那是 `AuthRepositoryImpl` 的职责（它持有
-     * [com.github.riley.coreplus.domain.time.SessionClock]）。
+     * 本方法不写会话，响应字段到绝对时刻的换算与落库由调用方完成。
      */
     suspend fun login(request: LoginRequestDto): ApiResult<LoginResponseDto> =
         execute(LoginResponseDto.serializer()) { httpClient ->
@@ -95,14 +73,9 @@ class CorePlusApi @Inject constructor(
         }
 
     /**
-     * `GET /api/schedule`。
-     *
-     * token 由内部会话提供，无需外部传入。没有有效会话时直接返回
-     * [AppError.LoginRequired]，不发请求（避开一次必然的 401）。
-     *
-     * 返回后调 [BackendSessionManager.noteFetchOutcome] 记账：服务端把刷新冷却
-     * 按学号计时，**一次真实发往上游的请求（无论成败）都会重置它**，
-     * 客户端必须跟着记账，否则下一次确认窗口会给出过于乐观的倒计时。
+     * `GET /api/schedule`，token 由内部会话提供；无有效会话时不发请求，
+     * 直接返回 [AppError.LoginRequired]。返回后经 [BackendSessionManager.noteFetchOutcome] 记账，
+     * 冷却按学号计时，一次真实发往上游的请求无论成败都会重置它。
      */
     suspend fun fetchSchedule(): ApiResult<ScheduleResponseDto> {
         val session = sessionManager.current()
@@ -122,13 +95,8 @@ class CorePlusApi @Inject constructor(
     }
 
     /**
-     * `GET /grades`：全部学期成绩。
-     *
-     * 与 [fetchSchedule] 完全同构：无会话不发请求（避开必然的 401），
-     * 返回后按 [FetchTarget.GRADES] 记账冷却——成绩与课表**各自独立计时**，
-     * 一次成绩拉取不影响课表的冷却，反之亦然。
-     *
-     * 错误码与课表共用同一批（契约见 `grades.md`），[httpError] 现有映射全覆盖。
+     * `GET /grades`：全部学期成绩，与 [fetchSchedule] 同构，返回后按 [FetchTarget.GRADES] 记账；
+     * 成绩与课表各自独立计时。错误码与课表共用同一批，[httpError] 映射全覆盖。
      */
     suspend fun fetchGrades(): ApiResult<GradesResponseDto> {
         val session = sessionManager.current()
@@ -148,10 +116,8 @@ class CorePlusApi @Inject constructor(
     }
 
     /**
-     * `GET /schedule/pool`：公共缓存池班级列表。
-     *
-     * **不带 `Authorization`**，也不读会话：池的存在就是让未登录用户
-     * 也能看课表（API 文档 §1）。池为空也回 200 + 空数组，不是错误。
+     * `GET /schedule/pool`：公共缓存池班级列表，不带 `Authorization`、不读会话。
+     * 池为空时返回 200 + 空数组。
      */
     suspend fun fetchPoolList(): ApiResult<PoolListResponseDto> =
         execute(PoolListResponseDto.serializer()) { httpClient ->
@@ -161,20 +127,14 @@ class CorePlusApi @Inject constructor(
     /**
      * `GET /schedule/pool/{key}`：单条缓存课表，同样匿名。
      *
-     * 失败分支：400 `INVALID_REQUEST`（键格式非法）与 404 `SCHEDULE_NOT_CACHED`
-     * 已在 [httpError] 中映射，后者对应 [AppError.NotCached]，**不触发重登**。
+     * 400 `INVALID_REQUEST` = 键格式非法；404 `SCHEDULE_NOT_CACHED` = [AppError.NotCached]，不触发重登。
      */
     suspend fun fetchPoolEntry(key: String): ApiResult<PoolEntryResponseDto> =
         execute(PoolEntryResponseDto.serializer()) { httpClient ->
             httpClient.get(ApiConfig.poolEntryUrl(key))
         }
 
-    /**
-     * 执行一次请求并把结果归一化为 [ApiResult]。
-     *
-     * 响应体只读取一次（`bodyAsText`），成功与失败分支共用同一份文本，
-     * 避免 Ktor 的响应 channel 被重复消费。
-     */
+    /** 执行一次请求并把结果归一化为 [ApiResult]；响应体只读取一次，成功与失败分支共用同一份文本。 */
     private suspend fun <T> execute(
         serializer: KSerializer<T>,
         block: suspend (HttpClient) -> HttpResponse,
@@ -213,11 +173,8 @@ class CorePlusApi @Inject constructor(
     }
 
     /**
-     * 把非 2xx 响应翻译成 [AppError]。
-     *
-     * 优先按错误信封的 `code` 分派；
-     * `code` 缺失或不在契约内时退化为按 HTTP 状态码分派，
-     * 这样即便后端还没实现错误信封，客户端也能给出大致正确的行为。
+     * 把非 2xx 响应翻译成 [AppError]：优先按错误信封的 `code` 分派，
+     * `code` 缺失或不在契约内时退化为按 HTTP 状态码分派。
      */
     private fun httpError(status: Int, body: String, retryAfterHeader: String?): AppError {
         val envelope = body.takeIf { it.isNotBlank() }
@@ -255,15 +212,7 @@ class CorePlusApi @Inject constructor(
             else -> AppError.Server(status, code, message)
         }
 
-    /**
-     * 把传输层异常翻译成 [AppError]。
-     *
-     * 分支顺序**不可调整**：
-     * - `HttpRequestTimeoutException` 继承自 [IOException]，必须排在 [IOException] 之前，
-     *   否则超时会被误判为「连不上」
-     * - `TimeoutCancellationException` 继承自 [CancellationException]，必须排在其之前，
-     *   否则超时会被当成协程取消重新抛出
-     */
+    /** 把传输层异常翻译成 [AppError]；`when` 分支顺序不可调整。 */
     private fun transportError(e: Throwable): AppError = when (e) {
         is HttpRequestTimeoutException -> AppError.Timeout
         is SocketTimeoutException -> AppError.Timeout
@@ -291,7 +240,7 @@ class CorePlusApi @Inject constructor(
         const val CODE_RATE_LIMITED = "RATE_LIMITED"
         const val CODE_UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
 
-        /** 公共池 404：未缓存 / 已跨学期作废，不走重登兑底（API 文档 §5 同步要求）。 */
+        /** 公共池 404：未缓存 / 已跨学期作废，不走重登兑底。 */
         const val CODE_SCHEDULE_NOT_CACHED = "SCHEDULE_NOT_CACHED"
     }
 }

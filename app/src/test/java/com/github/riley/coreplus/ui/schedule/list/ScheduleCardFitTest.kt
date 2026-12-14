@@ -8,11 +8,9 @@ import org.junit.Test
 /**
  * [fitCardContent] 的单元测试：卡片高度固定时，内容放不下按什么顺序让位。
  *
- * 用整数高度而不是真实文字测量，因此这些数字就是「一段的高度」的抽象：
- * 课程名一行 30、两行 60，地点 20，教师 / 分组 15，错峰 12，段间空隙 3。
+ * 高度为抽象单位：课程名一行 30、两行 60，地点 20，教师 / 分组 15，错峰 12，段间空隙 3。
  *
- * 让位顺序必须与技术设计文档 §6.7 表格里那套一致：
- * 教师 / 分组 → 课程名收成一行 → 错峰提醒 → 地点，课程名永不丢。
+ * 让位顺序：教师 / 分组 → 课程名收成一行 → 错峰提醒 → 地点，课程名永不丢。
  */
 class ScheduleCardFitTest {
 
@@ -89,7 +87,7 @@ class ScheduleCardFitTest {
     /** 没有的那一段不该占一个行间距：地点为空时教师 / 分组能多留一档。 */
     @Test
     fun `absent segments should not consume the gap`() {
-        // 60 + 18 + 15 = 93，若把缺失的地点也算成「空隙 + 0」就会多扣 3
+        // 60 + 18 + 15 = 93（缺失的那一段不占行间距）
         val fit = fitCardContent(lines(locationPx = null), availablePx = 93, lineGapPx = gap)
 
         assertEquals(2, fit.nameLines)

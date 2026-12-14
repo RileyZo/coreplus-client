@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  默认网络安全配置：不放行任何 HTTP 明文流量。
-
-  debug 与 release 源集都有同名覆盖文件，实际打包时不会用到本文件；
-  保留它是为了在新增构建类型时仍然落在「禁止明文」这一安全默认上。
-
-  - debug：app/src/debug/res/xml/network_security_config.xml（整体放开，方便连局域网后端）
-  - release：由 :app:generateReleaseNetworkSecurityConfig 在构建期从 local.properties 生成，
-          落在 app/build/generated/res/nsc/release/xml/ 下，只放行教务系统域名。
-          教务系统域名禁止出现在入库文本里，因此 src/release/ 下不应该有这个同名文件。
--->
+<!-- 不放行 HTTP 明文流量。 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

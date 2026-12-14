@@ -23,9 +23,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * [ScheduleCacheDataSource] 的单元测试，使用 Robolectric 模拟 Android Context。
- *
- * 覆盖：
+ * [ScheduleCacheDataSource] 行为规格：
  * - 写后读往返相等
  * - 写入后 filesDir 下不应残留 .tmp 文件
  * - 损坏降级：手动写入非法 JSON 后 read() 返回 null，且出现 .corrupt 文件
@@ -52,7 +50,6 @@ class ScheduleCacheDataSourceTest {
         dataSource = ScheduleCacheDataSource(context, json, Dispatchers.IO)
         filesDir = context.filesDir
 
-        // 清理前一次测试残留
         File(filesDir, "schedule_cache.json").delete()
         File(filesDir, "schedule_cache.json.tmp").delete()
         File(filesDir, "schedule_cache.json.corrupt").delete()
@@ -65,7 +62,6 @@ class ScheduleCacheDataSourceTest {
         File(filesDir, "schedule_cache.json.corrupt").delete()
     }
 
-    /** 构造一份测试用课表。 */
     private fun sampleSchedule() = Schedule(
         totalWeeks = 3,
         weeks = listOf(
@@ -112,9 +108,7 @@ class ScheduleCacheDataSourceTest {
 
     @Test
     fun `read should decode a cache written before the group field existed`() = runTest {
-        // Course 新增 group 后，老用户本机缓存里没有这个键。
-        // 兼容靠的是「group 有默认值」而不是 ignoreUnknownKeys（后者只管未知键），
-        // 所以用字面旧格式 JSON 钉死这一点，避免将来挪动默认值时无声破坏升级。
+        // 旧格式 JSON 缺 group 键时，按字段默认值降级为空串（ignoreUnknownKeys 只管未知键）。
         val legacy = json.encodeToString(Schedule.serializer(), sampleSchedule())
             .replace("\"group\":\"\",", "")
             .replace("\"group\":\"分组02\",", "")
@@ -153,7 +147,6 @@ class ScheduleCacheDataSourceTest {
 
     @Test
     fun `read should return null when cache file does not exist`() = runTest {
-        // 未写入过任何数据
         val result = dataSource.read()
 
         assertNull("文件不存在时 read() 应返回 null", result)
@@ -161,7 +154,6 @@ class ScheduleCacheDataSourceTest {
 
     @Test
     fun `read should return null and create corrupt file when JSON is invalid`() = runTest {
-        // 手动写入非法 JSON
         val cacheFile = File(filesDir, "schedule_cache.json")
         cacheFile.writeText("{ this is not valid json !!! }", Charsets.UTF_8)
 
@@ -174,14 +166,11 @@ class ScheduleCacheDataSourceTest {
 
     @Test
     fun `clear should make read return null`() = runTest {
-        // 先写入数据
         dataSource.write(sampleSchedule())
         assertNotNull(dataSource.read())
 
-        // 清除
         dataSource.clear()
 
-        // 验证读取返回 null
         assertNull("clear() 后 read() 应返回 null", dataSource.read())
     }
 

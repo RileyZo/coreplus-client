@@ -16,19 +16,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [BackendSessionManager] 的单元测试。
+ * [BackendSessionManager] 行为规格：
+ * 1. 惰性恢复：磁盘只读一次；恢复出的过期会话当场丢弃（含删文件）
+ * 2. 冷却记账：哪种结果记多久，哪种结果一律不动
+ * 3. 落盘同步：任何状态变化都同时写进 vault
  *
- * 覆盖三类容易写错的地方：
- * 1. **惰性恢复**：磁盘只读一次；恢复出来的过期会话当场丢弃（含删文件）
- * 2. **冷却记账分支**：哪种结果记多久，哪种结果一律不动
- * 3. **落盘同步**：任何状态变化都要同时写进 vault，否则重启后前端会「忘记」刚刚拉过
- *
- * 用假时钟（[FakeClock]）而不是 `System.currentTimeMillis()`，
- * 「还剩 60 秒」这类断言才能精确。
- *
- * 跑在 Robolectric 上只为一件事：管理器会 `Log.i` / `Log.w` 报会话过期与恢复失败，
- * 而纯 JVM 测试里 `android.util.Log` 是直接抛异常的桩。被测逻辑本身不依赖 Android，
- * 替身 vault 与假时钟都是纯内存对象。
+ * 须运行在 Robolectric 下（生产代码调用 `android.util.Log`）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -176,7 +169,7 @@ class BackendSessionManagerTest {
     fun `upstream failure still counts as a real fetch`() = runTest {
         manager.start(session())
 
-        // 契约：计时起点是上一次真实发往上游的拉取，一次 502 之后同样锁 60 秒
+        // 计时起点是上一次真实发往上游的拉取：502 之后同样锁 60 秒。
         manager.noteFetchOutcome(FetchTarget.SCHEDULE, AppError.UpstreamUnavailable(null))
 
         assertEquals(DEFAULT_COOLDOWN_SECONDS, remaining(FetchTarget.SCHEDULE))
@@ -197,8 +190,6 @@ class BackendSessionManagerTest {
 
     @Test
     fun `transport failures leave the cooldown untouched`() = runTest {
-        // 不确定请求有没有到达上游时保守不动：宁可多发一次被 429 纠正，
-        // 也不要网络抖动后把界面凭空锁死一分钟
         val errors = listOf(
             AppError.Unreachable,
             AppError.Timeout,
@@ -223,7 +214,7 @@ class BackendSessionManagerTest {
 
         manager.noteFetchOutcome(FetchTarget.SCHEDULE, error = null)
 
-        // 登录快照可能给出很长的剩余时间，但一次新拉取会把计时重新起算
+        // 快照冷却 10 分钟 > 一次新拉取的 60 秒。
         assertEquals(DEFAULT_COOLDOWN_SECONDS, remaining(FetchTarget.SCHEDULE))
     }
 
@@ -240,7 +231,7 @@ class BackendSessionManagerTest {
         manager.start(session())
         manager.noteFetchOutcome(FetchTarget.SCHEDULE, error = null)
 
-        // 模拟进程重启：新管理器读同一份磁盘内容，时钟前进 10 秒
+        // 新管理器读同一份磁盘内容，时钟前进 10 秒。
         val restarted = BackendSessionManager(vault, FakeClock(START + 10_000L))
         assertNotNull(restarted.current())
 
@@ -257,13 +248,7 @@ class BackendSessionManagerTest {
     private fun remaining(target: FetchTarget): Int =
         manager.session.value.remainingSecondsAt(target, clock.now)
 
-    /**
-     * 读当前可观察会话的剩余秒数。
-     *
-     * 没有会话时返回 -1，而不是 0：两者在断言里含义完全不同——
-     * 0 意味着「会话存在且现在就能拉」，-1 意味着「会话没了」，
-     * 把后者当成前者会让错误路径看起来像测试通过。
-     */
+    /** 会话的剩余冷却秒数；无会话返回 -1（区别于「有会话且现在就能拉」的 0）。 */
     private fun LoginSession?.remainingSecondsAt(target: FetchTarget, nowMillis: Long): Int =
         this?.cooldownRemainingSeconds(target, nowMillis) ?: -1
 
@@ -282,7 +267,7 @@ class BackendSessionManagerTest {
         override fun nowMillis(): Long = now
     }
 
-    /** 内存版 vault，顺便统计调用次数——「是否落盘」和「落盘几次」本身就是被测行为。 */
+    /** 内存版 vault，并统计调用次数。 */
     private class FakeSessionVault : SessionVault {
         var stored: LoginSession? = null
         var loadCount = 0

@@ -8,13 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [GradesResponseDto] 反序列化与 [toGrades] 映射的单元测试。
- *
- * 钉住 `grades.md` 契约里客户端依赖的每个行为：
+ * [GradesResponseDto] 反序列化与 [toGrades] 映射契约：
  * - score 是原文字符串（百分制 / 五级制混合），不做数值化
- * - 两个平均数可空：上游没印时后端不自行加权，客户端也不补算
- * - 文本字段清洗（`&nbsp;` / 首尾空白），课程名为空的脏条目被丢弃而不是整份失败
- * - 学期升序、组内原序保持不变（展示倒序是 ViewModel 的事，缓存保持服务端原序）
+ * - 两个平均数可空，缺失时不补算
+ * - 文本字段清洗 `&nbsp;` / 首尾空白；课程名为空的脏条目被丢弃，不导致整份失败
+ * - 学期升序、组内原序保持不变
  * - 同一门课的正常考试与补考是两条记录，不合并
  */
 class GradesDtoTest {
@@ -27,7 +25,7 @@ class GradesDtoTest {
         encodeDefaults = true
     }
 
-    /** 契约文档里的响应样例（节选两个学期、含补考与五级制）。 */
+    /** 脱敏响应夹具：节选两个学期，含补考与五级制。 */
     private val sample = """
         {
           "totalCourses": 3,
@@ -209,7 +207,6 @@ class GradesDtoTest {
     fun `server order is preserved - no sorting or merging in the mapping`() {
         val grades = json.decodeFromString<GradesResponseDto>(sample).toGrades()
 
-        // 学期升序、组内保持上游行序（正常考试在前、补考在后）
         assertEquals("正常考试", grades.terms[0].courses[0].examNature)
         assertEquals("补考", grades.terms[0].courses[1].examNature)
     }

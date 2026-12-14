@@ -53,21 +53,20 @@ import com.github.riley.coreplus.ui.theme.alertColor
 import com.github.riley.coreplus.ui.theme.courseColor
 
 /**
- * 课表的**列表布局**：只看一天，从上到下一节接一节（技术设计文档 §6.1）。
+ * 课表的**列表布局**：只看一天，从上到下一节接一节。
  *
- * 与表格共用同一份 [ScheduleGrid] 与 [RulerSection]，只是把七列压成一列：
+ * 与表格共用同一份 [ScheduleGrid] 与 [RulerSection]，把七列压成一列：
  *
  * - 左列：节次序号 + 该小节的起止时刻（对应表格的行头）
- * - 右列：每天一列卡片，课程卡片**跨它覆盖的那几行**，无课的行画灰色占位卡片
- * - 午休 / 晚休：插在对应两行之间的横条，位置与表格完全一致（见 [fixedBreaks]）
+ * - 右列：每天一列卡片，课程卡片跨它覆盖的那几行，无课的行画灰色占位卡片
+ * - 午休 / 晚休：插在对应两行之间的横条，位置与表格一致（见 [fixedBreaks]）
  *
- * 纵向排布沿用表格的「固定行高 + 绝对摆放」：行高不随内容变化，时间轴与卡片
- * 因此不可能互相挤开；整段内容按行数算出总高后交给外层 `verticalScroll` 滚动。
+ * 纵向排布为「固定行高 + 绝对摆放」：行高不随内容变化；总高按行数算出后交给外层 `verticalScroll` 滚动。
  *
  * @param grid 本周已算好的表格数据（连课合并、实时时间、错峰判定都在里面）
  * @param ruler 已展开的时间轴小节，行序与 [grid] 的定位共用同一份
- * @param day 要显示的那一天；由 [com.github.riley.coreplus.ui.schedule.ScheduleUiState.selectedDay] 给定
- * @param onBlockClick 点击课程卡片的回调，与表格一样打开课程详情
+ * @param day 要显示的那一天
+ * @param onBlockClick 点击课程卡片的回调
  */
 @Composable
 fun ScheduleList(
@@ -111,10 +110,8 @@ fun ScheduleList(
 /**
  * 左侧节次轴：序号 + 开始时刻 + 结束时刻。
  *
- * 序号用**全表连续的小节号**（1、2、3…）而不是表格里那种「1-1 / 1-2」：
- * 列表只有一列，纵向读下来本来就是连续的，大节号在这里没有定位价值。
- *
- * 开启「错峰时间」后被平移的那两行连时刻一起改用提醒色，口径与表格一致（§6.7）。
+ * 序号用全表连续的小节号（1、2、3…），不用表格里那种「1-1 / 1-2」。
+ * 开启「错峰时间」后被平移的那两行连时刻一起改用提醒色，口径与表格一致。
  */
 @Composable
 private fun DayRuler(
@@ -185,12 +182,10 @@ private fun DayRuler(
 }
 
 /**
- * 右侧卡片列。
- *
- * 渲染规则与表格的表体一致：
+ * 右侧卡片列，渲染规则与表格表体一致：
  * - 课程起始行画一张跨行卡片（高度 = 覆盖行数 × 行高 + 中间夹着的休息条高度）
  * - 被这张卡片盖住的后续行不再画东西
- * - 其余行各画一张灰色占位卡片，让「这节课不上」与「这一节本来没安排」都读得出来
+ * - 其余行各画一张灰色占位卡片
  */
 @Composable
 private fun DayBody(
@@ -209,7 +204,6 @@ private fun DayBody(
             sectionYsPx(sectionCount, breakIndices, rowHeight.roundToPx(), breakHeight.roundToPx())
         }
     }
-    // 被卡片盖住的那些行不再画占位卡片
     val coveredRows = remember(slots) {
         buildSet {
             slots.forEach { slot -> addAll(slot.startRow..slot.endRow) }
@@ -251,7 +245,7 @@ private fun DayBody(
                 is BodyItem.Course -> spanHeightPx(item.startRow, item.endRow, breakIndices, rowHeightPx, breakHeightPx)
                 is BodyItem.Empty -> rowHeightPx
                 is BodyItem.Break -> breakHeightPx
-                // layoutId 只可能是上面三种；兜底成 0 高，宁可少画一张卡片也不让测量阶段抛异常
+                // layoutId 只可能是上面三种，其余兜底为 0 高
                 else -> 0
             }
             item to measurable.measure(Constraints.fixed(width, height))
@@ -293,11 +287,10 @@ internal data class BlockSlot(
 /**
  * 把某一天的课程块映射到小节行区间。
  *
- * 起止都按**小节内容**查找而不是按「大节数 × 每大节两小节」推算：
- * 作息表的大节划分将来若不再等长，这里不需要跟着改。
- * 起始大节或结束大节在作息表里不存在时整个块被丢弃（表格那边同样不会画它）。
+ * 起止按小节内容查找，不按「大节数 × 每大节两小节」推算。
+ * 起始大节或结束大节在作息表里不存在、或结束行在起始行之前时，整个块被丢弃。
  *
- * 返回顺序按起始行升序，卡片因此自上而下稳定排列。
+ * @return 按起始行升序排列的行区间列表
  */
 internal fun daySlots(
     blocks: List<CourseBlock>,
@@ -314,7 +307,6 @@ internal fun daySlots(
                 (section.bigSectionIndex == block.startBigSection) && (section.sectionIndex == 1)
             }
             val endRow = sections.indexOfLast { section -> section.bigSectionIndex == block.endBigSection }
-            // 起始行找不到、或结束行反而在前头：这一块的行区间画不出来，丢掉
             if ((startRow >= 0) && (endRow >= startRow)) add(BlockSlot(block, startRow, endRow))
         }
     }
@@ -322,15 +314,11 @@ internal fun daySlots(
 }
 
 /**
- * 一张课程卡片。
+ * 一张课程卡片，固定四段：课程名 → 地点 → 教师 / 分组 → 错峰提醒。
+ * 起止时刻与节次由左侧节次轴逐行列出，卡片不重复。
  *
- * 固定四段：课程名 → 地点 → 教师 / 分组 → 错峰提醒。起止时刻与节次**不在这里重复**——
- * 左侧节次轴已经逐行列出，卡片正好跨那几行。
- *
- * 卡片高度由行高决定、不随内容长高，所以放不下时必须逐级让位（[fitCardContent]）：
- * 一门十来个字的长课名占两行时，不把地点挤到卡片外面。被丢掉的信息仍能在详情弹窗里看到。
- *
- * 配色沿用课程十色调色板（[courseColor]），与表格里的同一个块视觉同源。
+ * 卡片高度由行高决定、不随内容长高，放不下时逐级让位（[fitCardContent]）。
+ * 配色取课程调色板（[courseColor]），与表格里同一个块一致。
  */
 @Composable
 private fun CourseCard(
@@ -342,7 +330,7 @@ private fun CourseCard(
     val color = courseColor(block.course.name)
     val detailLabel = stringResource(R.string.course_detail_title)
     val alert = alertColor()
-    // 图片模式下只轻微透底，与表格的课程块同一口径；前景色不动，纯色模式保持不透明
+    // 图片模式下背景用 CourseBlockImageAlpha，前景色不跟随背景模式；纯色模式不透明
     val backgroundAlpha = if (LocalImageBackgroundActive.current) CourseBlockImageAlpha else 1f
 
     val nameStyle = MaterialTheme.typography.titleLarge.copy(
@@ -358,7 +346,7 @@ private fun CourseCard(
     val staggeredStyle = MaterialTheme.typography.labelMedium.copy(color = alert)
 
     val textMeasurer = rememberTextMeasurer()
-    // 教师与分组并成一行：两项都是次要信息，各占一行会把地点挤到卡片外面
+    // 教师与分组并成一行，空白项跳过
     val info = listOf(block.course.teacher, block.course.group)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
@@ -447,12 +435,7 @@ private fun CourseCard(
     }
 }
 
-/**
- * 卡片各段内容的高度（像素）。
- *
- * 可选项用 null 而不是 0：「没有这一项」与「有但量不到高」是两回事，
- * 前者本来就不该占一个行间距。
- */
+/** 卡片各段内容的高度（像素）。可选段用 null 表示「没有这一项」，不占行间距。 */
 internal data class CardLines(
     val nameOneLinePx: Int,
     val nameTwoLinesPx: Int,
@@ -470,16 +453,14 @@ internal data class CardFit(
 )
 
 /**
- * 卡片高度固定（由行高决定），因此内容放不下时要逐级让位。
+ * 卡片高度固定，内容放不下时逐级让位，顺序与表格一致：
+ * 教师 / 分组 → 课程名从两行收成一行（课程名不丢，只省略）→ 错峰提醒 → 地点；
+ * 全部让完仍放不下则由省略号与裁切兜底。
  *
- * 让位顺序照搬表格的口径（技术设计文档 §6.7）：**教师 / 分组先走**，
- * 其次课程名从两行收成一行（课程名是卡片的身份，**永不丢**，只省略），
- * 再次错峰提醒，最后才是地点。全部让完仍放不下就交给省略号与裁切兜底。
+ * 纯函数：高度由调用方实测后传入。
  *
- * 纯函数：高度由调用方实测后传入，不依赖 Compose，可直接单测。
- *
- * @param availablePx 卡片去掉内外边距后的可用高度
- * @param lineGapPx 两段之间的空隙，只在两段**都**存在时才计入
+ * @param availablePx 卡片去掉内外边距后的可用高度（像素）
+ * @param lineGapPx 两段之间的空隙（像素），只在两段都存在时才计入
  */
 internal fun fitCardContent(lines: CardLines, availablePx: Int, lineGapPx: Int): CardFit {
     fun height(namePx: Int, fit: CardFit): Int {
@@ -496,7 +477,7 @@ internal fun fitCardContent(lines: CardLines, availablePx: Int, lineGapPx: Int):
         return used
     }
 
-    // 从「全都要」到「只剩课程名」，第一个装得下的就是结果
+    // 让位阶梯，按顺序取第一个装得下的
     val steps = listOf(
         CardFit(nameLines = 2, location = true, info = true, staggered = true),
         CardFit(nameLines = 2, location = true, info = false, staggered = true),
@@ -514,7 +495,7 @@ internal fun fitCardContent(lines: CardLines, availablePx: Int, lineGapPx: Int):
 /** 无课小节的灰色占位卡片。 */
 @Composable
 private fun EmptyCard(modifier: Modifier = Modifier) {
-    // 图片模式下更透（与表格空格卡同一口径）；纯色模式保持本布局原值
+    // 图片模式下用 EmptySlotImageAlpha，纯色模式用 EmptyAlpha
     val alpha = if (LocalImageBackgroundActive.current) EmptySlotImageAlpha else EmptyAlpha
     Box(
         modifier = modifier
@@ -530,7 +511,7 @@ private fun BreakCard(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    // 图片模式下中等透明，与表格休息条同一口径；纯色模式保持本布局原值
+    // 图片模式下用 BreakImageAlpha，纯色模式用 BreakAlpha
     val alpha = if (LocalImageBackgroundActive.current) BreakImageAlpha else BreakAlpha
     Box(
         modifier = modifier
@@ -547,12 +528,7 @@ private fun BreakCard(
     }
 }
 
-/**
- * 一个小节行的高度：课程卡片至少跨两个小节，因此单节课至少有两行高。
- *
- * 取到 64dp 是为了让「课程名 + 地点 + 教师 / 分组 + 错峰提醒」四段在一节课上摆得下，
- * 不至于每门错峰的课都要丢一行。
- */
+/** 一个小节行的高度；课程卡片至少跨两个小节，单节课至少两行高。 */
 private val SectionRowHeight = 64.dp
 
 /** 午休 / 晚休横条的高度。 */
@@ -567,13 +543,7 @@ private val CardGap = 5.dp
 /** 卡片圆角。 */
 private val CardCorner = 14.dp
 
-/**
- * 卡片内文字与边缘的距离。
- *
- * 与 [LineGap] 一起决定「单节课能不能把四段信息全装下」：按 64dp 行高实测，
- * 一行课程名 + 地点 + 教师 / 分组 + 错峰提醒正好差几个像素，于是错峰课会丢教师。
- * 收到 10dp / 2dp 后四段能常住，再长就得靠 [fitCardContent] 让位。
- */
+/** 卡片内文字与边缘的距离，与 [LineGap] 一并参与 [fitCardContent] 的高度判定。 */
 private val CardInnerPadding = 10.dp
 
 /** 卡片内两段信息之间的空隙。 */
@@ -582,10 +552,10 @@ private val LineGap = 2.dp
 /** 整段内容的左右留白。 */
 private val HorizontalPadding = 12.dp
 
-/** 首行与末行的留白，避免节次号被裁切。 */
+/** 首行与末行的纵向留白。 */
 private val VerticalPadding = 8.dp
 
-/** 地点的淡化程度：比课程名轻，但仍比教师重一档。 */
+/** 地点的淡化程度（轻于课程名、重于教师 / 分组）。 */
 private const val LocationAlpha = 0.85f
 
 /** 教师 / 分组的淡化程度。 */
@@ -594,5 +564,5 @@ private const val InfoAlpha = 0.65f
 /** 无课占位卡片的底色浓度。 */
 private const val EmptyAlpha = 0.45f
 
-/** 休息条的底色浓度：比占位卡片略实，表示「这段时间是安排好的休息」。 */
+/** 休息条的底色浓度（高于占位卡片）。 */
 private const val BreakAlpha = 0.7f

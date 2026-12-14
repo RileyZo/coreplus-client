@@ -10,15 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 认证 DTO 的解析与映射测试。
- *
- * 钉住中转站改为**纯冷却**后的契约边界：
- * 1. 登录响应的四个冷却字段能解出来，且**缺字段时按 `false / 0` 兜底**——
- *    后端灰度期还在跑旧版本，客户端必须能带着不完整的响应继续工作；
- * 2. [toDomain] 把「剩余秒数」换算成绝对截止时刻，且两份冷却共用同一个时刻；
+ * 认证 DTO 的解析与映射契约：
+ * 1. 登录响应的四个冷却字段可解出；缺字段时按 `false / 0` 兜底。
+ * 2. [toDomain] 把「剩余秒数」换算为绝对截止时刻，两份冷却共用同一个时刻。
  * 3. `toString` 不泄露 token。
  *
- * [json] 复刻 `di/DataModule.provideJson` 的配置，理由同 `PublicPoolDtoTest`。
+ * [json] 与 `di/DataModule.provideJson` 同配置。
  */
 class AuthDtoTest {
 
@@ -56,8 +53,7 @@ class AuthDtoTest {
 
     @Test
     fun `missing cooldown fields fall back to not cooling down`() {
-        // 后端未升级时的响应：只有 token。缺字段必须当作「现在就能拉」，
-        // 而不是抛异常或当成永久冷却——后者会让用户永远拉不到课表
+        // 只有 token 的响应：缺冷却字段视为「现在就能拉」。
         val raw = """{"token": "b7d9"}"""
 
         val dto = json.decodeFromString(LoginResponseDto.serializer(), raw)
@@ -70,7 +66,7 @@ class AuthDtoTest {
 
     @Test
     fun `explicit nulls in cooldown fields coerce to the default`() {
-        // coerceInputValues 把非空字段收到 null 时回退到默认值，而不是整份响应解析失败
+        // coerceInputValues：非空字段收到 null 时回退默认值。
         val raw = """
             {"token": "b7d9", "scheduleCooldownSeconds": null, "gradesCooldownSeconds": null}
         """.trimIndent()
@@ -115,7 +111,7 @@ class AuthDtoTest {
 
     @Test
     fun `toDomain assumes the documented one hour ttl when expiresIn is absent`() {
-        // 缺失时不能当成永不过期，否则一份早被后端撤销的会话会一直留在磁盘上
+        // expiresIn 缺失按 1 小时 TTL。
         val session = LoginResponseDto(token = "b7d9").toDomain(now)
 
         assertEquals(now + 3_600_000L, session.expiresAtMillis)

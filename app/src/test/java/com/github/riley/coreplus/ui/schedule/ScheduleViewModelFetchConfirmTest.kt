@@ -60,15 +60,12 @@ import org.robolectric.annotation.Config
 /**
  * [ScheduleViewModel] 中转站拉取流程的单元测试。
  *
- * 钉住改造后的状态机（每一行都是曾经的行为，回归时会立刻失败）：
- * - 选中转站 + 已有有效会话 → **不弹登录框**，直接进确认窗口
- * - 选中转站 + 无会话 → 弹登录框，且**不会先登出**（旧代码每次选源都强制清会话）
- * - 选直连 → 仍然先登出再弹登录框（本次有意保持原状）
- * - 登录成功 → **不再自动拉取**，改为打开确认窗口并展示姓名与学号
+ * - 选中转站 + 已有有效会话 → 不弹登录框，直接进确认窗口
+ * - 选中转站 + 无会话 → 弹登录框，不先登出
+ * - 选直连 → 先登出再弹登录框
+ * - 登录成功 → 不自动拉取，打开确认窗口并展示姓名与学号
  * - 冷却中的倒计时由 ViewModel 每秒从会话派生，UI 不参与计算
  * - 拉取失败按错误类型分流：401 回登录框、429 只刷新倒计时、其他保持窗口
- *
- * 用可推进的假时钟 + `advanceTimeBy`，倒计时断言不依赖真实等待。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -77,16 +74,7 @@ class ScheduleViewModelFetchConfirmTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    /**
-     * 跟测试调度器一起走的假时钟。
-     *
-     * 这是本文件唯一的「不能写错」的地方：写成一个固定值的时钟，
-     * 倒计时协程就会**永久不结束**——它算 `cooldownRemainingSeconds(deadline, clock.now)`，
-     * 时钟不走则永远返回同一个正数，循环永远不到归零分支；而 `runTest` 要把
-     * 调度器推进到空闲才返回，于是整个 test worker 挂在里面（虚拟时间无限推进，
-     * 墙上时间 100+ 秒不结束）。用 `delay` 驱动的调度器时间作为时间源，
-     * 既能自然归零，也能用 `advanceTimeBy` 精确断言「还剩 N 秒」。
-     */
+    /** 假时钟必须跟随测试调度器推进。 */
     private val clock = VirtualClock(dispatcher.scheduler)
     private val auth = FakeAuthRepository()
     private val schedule = FakeScheduleRepository()
@@ -105,7 +93,6 @@ class ScheduleViewModelFetchConfirmTest {
             settingsRepository = FakeSettingsRepository(),
             authRepository = auth,
             credentialVault = FakeCredentialVault(),
-            // 真实存储 + Robolectric 上下文：本测试不导背景图，exists() 恒为 false，不影响断言
             backgroundImageStore = BackgroundImageStore(context),
             clock = clock,
             context = context,
@@ -115,9 +102,6 @@ class ScheduleViewModelFetchConfirmTest {
 
     @After
     fun tearDown() {
-        // 先收掉确认窗口（会取消倒计时协程）再复位 Main：否则一个还挂着 `delay` 的
-        // ticker 会让下一个测试的调度器一上来就不空闲。
-        // 产品代码已保证倒计时归零即结束，这里是多一道保险。
         if (::viewModel.isInitialized) viewModel.dismissFetchConfirm()
         Dispatchers.resetMain()
     }
@@ -174,7 +158,6 @@ class ScheduleViewModelFetchConfirmTest {
     @Test
     fun `school direct still forces a fresh login`() = runTest(dispatcher) {
         startCollecting()
-        // 直连永远拿不到会话：Cookie 里没有可展示的身份与冷却信息
         auth.session = session()
 
         viewModel.onDataSourceSelected(DataSourceType.SCHOOL_DIRECT)
@@ -194,7 +177,6 @@ class ScheduleViewModelFetchConfirmTest {
         auth.session = null
         viewModel.onDataSourceSelected(DataSourceType.BACKEND)
 
-        // 登录成功：会话此时已建立
         auth.session = session(cooldownSeconds = 42)
         viewModel.onLoginSucceeded()
 
@@ -242,7 +224,6 @@ class ScheduleViewModelFetchConfirmTest {
         assertFalse(state.fetchConfirmVisible)
         assertEquals(0, state.confirmCooldownSeconds)
 
-        // 窗口已关：再推进时间也不该把它重新打开或继续倒数
         advanceTimeBy(31_000L)
         testScheduler.runCurrent()
         assertEquals(0, viewModel.uiState.value.confirmCooldownSeconds)
@@ -260,9 +241,7 @@ class ScheduleViewModelFetchConfirmTest {
         viewModel.onDataSourceSelected(DataSourceType.BACKEND)
         assertEquals(3, viewModel.uiState.value.confirmCooldownSeconds)
 
-        // 注意每个 advanceTimeBy 后面都要跟一个 runCurrent：
-        // advanceTimeBy 只执行「严格早于」目标时刻的任务，恰好落在整秒上的那次 tick 不会跑，
-        // 少了 runCurrent 就会读到上一秒的旧值（看起来像「倒计时少走了一拍」）
+        // 每个 advanceTimeBy 之后都要跟一个 runCurrent。
         advanceTimeBy(1_000L)
         testScheduler.runCurrent()
         assertEquals(2, viewModel.uiState.value.confirmCooldownSeconds)
@@ -296,7 +275,6 @@ class ScheduleViewModelFetchConfirmTest {
     fun `429 keeps the dialog open and re-arms the countdown`() = runTest(dispatcher) {
         startCollecting()
         auth.session = session()
-        // 真实链路上是数据层在 429 时把 Retry-After 记进会话；这里用钩子模拟同一件事
         schedule.refreshHook = { auth.session = session(cooldownSeconds = 17) }
         schedule.result = RefreshResult.Failure(AppError.RateLimited(retryAfterSeconds = 17))
 
@@ -364,7 +342,6 @@ class ScheduleViewModelFetchConfirmTest {
     @Test
     fun `grades cooldown is independent from schedule cooldown`() = runTest(dispatcher) {
         startCollecting()
-        // 课表还在冷却，但成绩那一路已经可以拉
         auth.session = session(cooldownSeconds = 40, gradesCooldownSeconds = 0)
         viewModel.openGrades()
 
@@ -384,7 +361,6 @@ class ScheduleViewModelFetchConfirmTest {
         assertTrue(viewModel.uiState.value.loginVisible)
         assertFalse(viewModel.uiState.value.fetchConfirmVisible)
 
-        // 登录成功：回到的是成绩确认窗口，不是课表
         auth.session = session(gradesCooldownSeconds = 12)
         viewModel.onLoginSucceeded()
 
@@ -447,7 +423,6 @@ class ScheduleViewModelFetchConfirmTest {
         assertFalse(viewModel.uiState.value.fetchConfirmVisible)
         assertEquals(1, auth.logoutCount)
 
-        // 重登后回的仍是成绩确认窗口（pendingFetchTarget 没被 401 冲掉）
         grades.result = GradesRefreshResult.Success(sampleGrades())
         auth.session = session()
         viewModel.onLoginSucceeded()
@@ -458,7 +433,6 @@ class ScheduleViewModelFetchConfirmTest {
     fun `schedule refresh after a grades flow still targets schedule`() = runTest(dispatcher) {
         startCollecting()
         auth.session = session()
-        // 先走一次成绩流程，再回到课表刷新：选源必须把目标重置回课表
         viewModel.openGrades()
         viewModel.requestGradesRefresh()
         viewModel.dismissFetchConfirm()
@@ -503,7 +477,6 @@ class ScheduleViewModelFetchConfirmTest {
 
         viewModel.logout()
 
-        // 登出后弹的登录框必须仍然面向中转站，否则会去学校直连取验证码
         assertEquals(DataSourceType.BACKEND, viewModel.uiState.value.pendingDataSource)
     }
 
@@ -511,7 +484,6 @@ class ScheduleViewModelFetchConfirmTest {
     fun `logout while a fetch is in flight is ignored`() = runTest(dispatcher) {
         startCollecting()
         auth.session = session()
-        // 在拉取进行中调用登出：refreshing 已置位，此时收走会话只会把用户推回登录框重做
         schedule.refreshHook = { viewModel.logout() }
         viewModel.onDataSourceSelected(DataSourceType.BACKEND)
 
@@ -524,7 +496,6 @@ class ScheduleViewModelFetchConfirmTest {
 
     // region 替身
 
-    /** 与 `runTest` 共享调度器的虚拟时钟：`delay` / `advanceTimeBy` 走多少，它就走多少。 */
     private class VirtualClock(
         private val scheduler: TestCoroutineScheduler,
         private val start: Long = 1_700_000_000_000L,
@@ -535,7 +506,6 @@ class ScheduleViewModelFetchConfirmTest {
     private class FakeAuthRepository : AuthRepository {
         var session: LoginSession? = null
         var logoutCount = 0
-        var activeSessionCount = 0
 
         override suspend fun captcha(source: DataSourceType): CaptchaResult =
             CaptchaResult.Failure(AppError.MalformedResponse)
@@ -547,8 +517,7 @@ class ScheduleViewModelFetchConfirmTest {
         }
 
         override suspend fun activeSession(source: DataSourceType): LoginSession? {
-            activeSessionCount++
-            // 与真实实现同构：只有中转站有会话
+            // 只有中转站有会话
             return if (source == DataSourceType.BACKEND) session else null
         }
     }
@@ -558,7 +527,7 @@ class ScheduleViewModelFetchConfirmTest {
         var refreshCount = 0
         var lastSource: DataSourceType? = null
 
-        /** 拉取前回调：用来模拟数据层对本次请求的副作用（比如按 `Retry-After` 刷新冷却）。 */
+        /** refresh() 调用前触发。 */
         var refreshHook: () -> Unit = {}
 
         override val schedule: Flow<Schedule?> = MutableStateFlow(null)
@@ -582,7 +551,7 @@ class ScheduleViewModelFetchConfirmTest {
         var result: GradesRefreshResult = GradesRefreshResult.Failure(AppError.Unreachable)
         var refreshCount = 0
 
-        /** 拉取前回调：模拟数据层在 429 时按 Retry-After 刷新成绩冷却。 */
+        /** refresh() 调用前触发。 */
         var refreshHook: () -> Unit = {}
 
         override val grades: Flow<Grades?> = MutableStateFlow(null)

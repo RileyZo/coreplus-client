@@ -28,15 +28,11 @@ import java.time.ZoneOffset
 /**
  * 学期开始日期选择器。
  *
- * **只有星期一可选**：学期第一周必然从星期一开始，放开其他日期只会让用户选出一个
- * 导致「今天是第几周」算错几天的值。限制通过 Material3 的 [SelectableDates] 实现，
- * 非星期一在日历上直接置灰。
+ * 只有星期一可选，其余日期在日历上置灰。
+ * 当前依据：有 [manualDate] 时以它为准，无手动值时走 [TermStartInference] 推断值
+ * （3 月 1 日 / 9 月 1 日所在周的星期一），对话框内会展示该日期。
  *
- * 用户不设置时使用 [TermStartInference] 的自动推断值（3 月 1 日 / 9 月 1 日所在周的星期一），
- * 对话框里会把它显示出来，让用户知道当前依据的是什么。
- *
- * 手动设置过的情况下额外提供「恢复自动推断」，用于跨学期时一键回到默认——
- * 否则上学期的日期会一直挂着，导致周次算出负数或超出范围。
+ * 仅当已有手动值时提供「恢复自动推断」，点击调用 [onUseInferred]。
  *
  * @param inferredDate 自动推断出的日期，仅用于展示
  * @param manualDate 用户手动设置的日期；null 表示当前走自动推断
@@ -51,7 +47,7 @@ fun TermStartDatePickerDialog(
     onDismissRequest: () -> Unit,
 ) {
     val datePickerState = rememberDatePickerState(
-        // 自动推断时不预选，逼用户做一次明确选择；已手动设置时回显当前值
+        // 无手动值时不预选任何日期，「确定」随之保持禁用
         initialSelectedDateMillis = manualDate?.toUtcMillis(),
         selectableDates = remember { MondayOnlyDates },
     )
@@ -103,8 +99,7 @@ fun TermStartDatePickerDialog(
 /**
  * 只放行星期一的日期选择规则。
  *
- * Material3 的 [DatePicker] 内部一律用 **UTC 毫秒**表示日期（避免时区导致选中日偏移一天），
- * 因此判断前必须先按 UTC 还原成 [LocalDate]，不能用系统默认时区。
+ * 日期一律以 UTC 毫秒表示；判断前必须按 UTC 还原成 [LocalDate]。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 private object MondayOnlyDates : SelectableDates {
@@ -112,7 +107,7 @@ private object MondayOnlyDates : SelectableDates {
     override fun isSelectableDate(utcTimeMillis: Long): Boolean =
         TermStartInference.isMonday(utcTimeMillis.toUtcLocalDate())
 
-    /** 只放开去年到明年，避免用户翻到几十年外的日历。 */
+    /** 仅允许当前年份 −1 到 +1。 */
     override fun isSelectableYear(year: Int): Boolean =
         year in (LocalDate.now().year - 1)..(LocalDate.now().year + 1)
 }
@@ -121,6 +116,6 @@ private object MondayOnlyDates : SelectableDates {
 private fun LocalDate.toUtcMillis(): Long =
     atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-/** UTC 毫秒数 → [LocalDate]。必须按 UTC 还原，否则会差一天。 */
+/** UTC 毫秒数 → [LocalDate]，按 UTC 还原。 */
 private fun Long.toUtcLocalDate(): LocalDate =
     Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()

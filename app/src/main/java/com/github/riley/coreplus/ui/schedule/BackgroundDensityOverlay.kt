@@ -38,30 +38,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 「背景浓度」调节面板：独占整屏的叠加层，**不是对话框窗口**。
+ * 「背景浓度」调节面板：独占整屏的叠加层，不是对话框窗口，由「更多设置」的
+ * 「调整背景浓度」按钮进入。
  *
- * 由「更多设置」里的「调整背景浓度」按钮进入：设置 Dialog 先关闭、本层再出现，
- * 于是滑条从按下到松手始终待在同一个窗口里 —— 不存在跨窗口交接手势的问题
- * （手势的 target window 在 DOWN 时就定死了，拖动中移除 Dialog 窗口只会让滑条
- * 收到 ACTION_CANCEL）。
+ * 退出即确认，放弃即还原：点对勾保留当前浓度；点面板外或按返回键先把浓度写回
+ * 进入面板时的值再收起。两条路都调用 [onExit]。
  *
- * ## 整屏独占，但不拦视觉
- *
- * 一层透明的 `fillMaxSize` 捕获层吃下全部指针事件：Compose 的命中测试只把指针
- * 分给**最上层命中的子树**，因此身后的课表与顶栏一律收不到事件，无需自己
- * 在祖先节点上 `consume()` —— 那样做会污染下一帧的 `isConsumed`，
- * 让滑条的拖动在第一个 MOVE 上就被判定为「已被消费」而取消（能点不能拖即由此来）。
- *
- * 捕获层保持透明：调浓度要看的正是没有压暗滤镜的真实效果，加 dim 就等于
- * 让用户预览一个根本不是成品的画面。
- *
- * ## 退出即确认，放弃即还原
- *
- * 点右侧对勾 = 保留当前浓度；点面板外 / 按返回键 = 把浓度写回进入面板时的值
- * 再收起。两条路都回到设置对话框（[onExit]）。浓度是拖动中实时生效的，
- * 还原走同一个 [onValueChange]，落盘防抖由 `ScheduleViewModel.setBackgroundDensity` 负责。
- *
- * 浓度值以流下传并在本层内部订阅：拖动时每帧只有面板重组，不波及身后的课表树。
+ * 浓度拖动中实时生效，还原走同一个 [onValueChange]，落盘防抖由
+ * `ScheduleViewModel.setBackgroundDensity` 负责；本层订阅 [density] 流。
  */
 @Composable
 fun BackgroundDensityOverlay(
@@ -70,8 +54,7 @@ fun BackgroundDensityOverlay(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 进入面板时的浓度，作为放弃时的还原目标。rememberSaveable 只在首次组合取值，
-    // 拖动期间的每帧重组都不会覆盖它，旋转屏幕后也仍能还原到真正的起点
+    // 进入面板时的浓度：放弃时的还原目标，旋转屏幕后仍为该起点
     val origin = rememberSaveable { density.value }
     val cancel: () -> Unit = {
         onValueChange(origin)
@@ -80,7 +63,7 @@ fun BackgroundDensityOverlay(
 
     val value by density.collectAsState()
 
-    // 本层没有自己的窗口，返回键要自己接：与「点面板外」同义
+    // 返回键与「点面板外」同义（放弃并还原）
     BackHandler(onBack = cancel)
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -92,8 +75,7 @@ fun BackgroundDensityOverlay(
                     indication = null,
                     onClick = cancel,
                 )
-                // 无障碍里不露出一个「无标签按钮」：与系统对话框的 scrim 同理，
-                // 读屏用户用返回键退出（下面已接 BackHandler）
+                // 对读屏隐藏整个捕获层；读屏用户用返回键退出
                 .semantics { hideFromAccessibility() },
         )
 
@@ -101,7 +83,7 @@ fun BackgroundDensityOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                // 本层画在 Scaffold 之外，窗口 insets 不再由它消费，贴底要自己避开导航栏
+                // 本层在 Scaffold 之外，需自行避开导航栏 insets
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(16.dp),
             shape = MaterialTheme.shapes.extraLarge,
@@ -119,8 +101,6 @@ fun BackgroundDensityOverlay(
                     valueRange = 0f..1f,
                     modifier = Modifier.weight(1f),
                 )
-                // 定宽：百分比从「9%」变「10%」时文本不能变宽，否则滑条宽度跟着抖，
-                // 拖动中拇指的落点会跳
                 Text(
                     text = stringResource(
                         R.string.settings_background_density_percent,

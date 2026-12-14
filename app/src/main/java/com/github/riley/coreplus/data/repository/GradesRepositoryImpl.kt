@@ -20,17 +20,11 @@ import javax.inject.Singleton
 
 /**
  * 成绩仓库实现，骨架与 [ScheduleRepositoryImpl] 一致：
- * - 内存镜像（[current]）+ 惰性单次读盘（[ensureLoaded]），避免每次开窗都读盘；
- * - [mutex] 串行化「读-改-写」；
- * - **写失败即视为操作失败**：磁盘写入出错时不更新内存镜像，
- *   否则 UI 显示的成绩与重启后看到的不一致。
- *
- * 与课表的唯一差异：成绩没有本地编辑，覆盖就是简单替换，不需要 `overwrittenBy`
- * 那样的合并规则；但**空响应守卫**同样存在——契约保证后端不会发 200 + 空成绩单，
- * 客户端再兜一层，解析失配时保住已有缓存。
- *
- * 冷却记账在 [CorePlusApi.fetchGrades] 内完成（成功失败都记），本层不碰；
- * 会话失效时连同磁盘副本一起清掉，强制下次走完整登录流程。
+ * - [mutex] 串行化「读-改-写」，内存镜像 [current] + 惰性单次读盘 [ensureLoaded]；
+ * - 写盘失败时不更新内存镜像；
+ * - 后端不下发 200 + 空成绩单；拉到空成绩时视为解析失配，不覆盖已有缓存；
+ * - 冷却记账在 [CorePlusApi.fetchGrades] 内完成（成功失败都记），本层不碰；
+ * - 会话失效时连同磁盘副本一起清掉。
  */
 @Singleton
 class GradesRepositoryImpl @Inject constructor(
@@ -56,14 +50,13 @@ class GradesRepositoryImpl @Inject constructor(
     override suspend fun refresh(): GradesRefreshResult =
         when (val result = corePlusApi.fetchGrades()) {
             is ApiResult.Error -> {
-                // token 或学校会话已失效：连同磁盘副本一起清掉
                 if (result.error.requiresRelogin) sessionManager.clear()
                 GradesRefreshResult.Failure(result.error)
             }
 
             is ApiResult.Success -> {
                 val fetched = result.data.toGrades()
-                // 空响应守卫：一门课都没有视为解析失配，绝不用空数据覆盖缓存
+                // 绝不用空数据覆盖缓存
                 if (fetched.isEmpty) {
                     GradesRefreshResult.Failure(AppError.MalformedResponse)
                 } else {
@@ -84,7 +77,7 @@ class GradesRepositoryImpl @Inject constructor(
         }
     }
 
-    /** 惰性把磁盘缓存读进内存，只执行一次（双重检查，热路径不竞争锁）。 */
+    /** 惰性把磁盘缓存读进内存，只执行一次。 */
     private suspend fun ensureLoaded() {
         if (loaded) return
         mutex.withLock {

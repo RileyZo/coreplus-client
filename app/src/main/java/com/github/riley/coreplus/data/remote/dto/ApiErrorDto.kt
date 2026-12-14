@@ -5,9 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * 后端统一的错误信封。
  *
- * 两个字段都设为可空且带默认值：网关或反向代理可能返回结构不符的错误体
- * （甚至 HTML），此时解析结果为 null，调用方按 HTTP 状态码退化处理，
- * 绝不能因为「错误响应本身解析失败」而抛出新的异常。
+ * 两个字段均可空且有默认值；解析不出时为 null，调用方按 HTTP 状态码退化处理，不得抛出异常。
  */
 @Serializable
 data class ApiErrorDto(

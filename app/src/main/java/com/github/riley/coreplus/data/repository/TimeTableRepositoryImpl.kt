@@ -16,14 +16,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * [TimeTableRepository] 的实现。
+ * [TimeTableRepository] 实现。
  *
- * 两份数据分开存：**作息表内容**在 JSON 文件里（[TimeTableDataSource]），
- * **当前选中的季节**在 DataStore 里（[SettingsDataStore]）。
- * 后者是技术设计文档 §7 明确要求持久化的偏好项，与前者生命周期不同——
- * 用户改回默认值时只重写内容文件，不该影响他选的是夏季还是冬季。
- *
- * 与 `ScheduleRepositoryImpl` 一样持有内存镜像，避免每次切换季节都读盘。
+ * 作息表内容存 JSON 文件（[TimeTableDataSource]），当前选中的季节存 [SettingsDataStore]；
+ * 两者生命周期独立，[restoreDefaults] 只重写内容文件，不改变选中的季节。
+ * 内存镜像 [current] 常驻，读盘只执行一次。
  */
 @Singleton
 class TimeTableRepositoryImpl @Inject constructor(
@@ -54,7 +51,7 @@ class TimeTableRepositoryImpl @Inject constructor(
         start: LocalTime,
         end: LocalTime,
     ): Boolean {
-        // 结束时间必须晚于开始时间，否则大节的起止区间会颠倒，课程块会出现「19:00–08:00」这种区间
+        // 要求 end 晚于 start，否则返回 false
         if (start >= end) return false
 
         ensureLoaded()

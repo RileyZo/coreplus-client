@@ -26,9 +26,8 @@ private val LightColorScheme = lightColorScheme(
 /**
  * 应用主题。
  *
- * @param themeMode 显示模式。[ThemeMode.SYSTEM] 才去看系统的深色设置，另外两种固定配色；
- *   值由 `MainActivity` 从 [ThemeViewModel]（底层是持久化的用户偏好）取。
- * @param dynamicColor 动态取色（Material You）仅 Android 12+ 生效，低版本回退到上面的固定配色。
+ * @param themeMode 显示模式：仅 [ThemeMode.SYSTEM] 参考系统深色设置，另两种固定配色
+ * @param dynamicColor 动态取色（Material You）仅 Android 12+ 生效，低版本回退到固定配色
  */
 @Composable
 fun CoreTheme(

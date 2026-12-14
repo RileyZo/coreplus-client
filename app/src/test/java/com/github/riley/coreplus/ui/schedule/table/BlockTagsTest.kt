@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import java.time.LocalTime
 
 /**
- * 课程块标签系统的单元测试（技术设计文档 §6.7）。
+ * 课程块标签系统的单元测试。
  *
  * 覆盖纯函数：
  * - [blockTags] / [blockTagGroups]：派生哪些标签、归属哪个组、组内谁先被丢；
@@ -22,12 +22,6 @@ import java.time.LocalTime
  * - [contentHeightPx] / [linesHeightPx]：行间距口径；
  * - [splitLocation]：地点恒两行的切分规则；
  * - [alignForScale]：缩放与对齐的关系。
- *
- * 文字测量（组级缩放倍率、省略号截断）依赖 [androidx.compose.ui.text.TextMeasurer]，
- * 不在这里覆盖；这里直接把 [ResolvedTag.heightPx] 当成已知量传进去，
- * 正好把「布局测量」与「取舍决策」解耦。
- *
- * 用 Robolectric 是因为 [ResolvedTag] 里带着 Compose 的 [TextStyle] 与 [TextAlign]。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -96,8 +90,7 @@ class BlockTagsTest {
             listOf(BlockTag.Kind.TEACHER, BlockTag.Kind.GROUP),
             info.map { it.kind },
         )
-        // 显示顺序与丢弃顺序解耦：教师显示在前，但分组先被丢是后来的规则——
-        // 教师 dropOrder 1、分组 0
+        // 显示顺序与丢弃顺序解耦：教师 dropOrder 1、分组 0
         assertEquals(listOf(1, 0), info.map { it.dropOrder })
     }
 
@@ -186,7 +179,7 @@ class BlockTagsTest {
 
     @Test
     fun `should half width normalize tag text`() {
-        // 与重构前一致：教师与分组的文本先过 processHalfWidth，全角括号变半角、断行更紧凑
+        // 教师与分组文本先过 processHalfWidth
         val info = blockTagGroups(
             block(teacher = "Ｔｏｍ", group = "（分组01）", staggered = false),
             staggeredLabel,
@@ -260,7 +253,7 @@ class BlockTagsTest {
 
     @Test
     fun `should empty the info group before ellipsizing the name`() {
-        // 信息组丢光后：42 + 2 + 46 = 90；给 89 → 只能继续省略课程名
+        // 信息组丢光后：42 + 2 + 46 = 90
         val visible = selectVisibleContent(
             nameLineHeightsPx = twoNameLines,
             info = infoTags(),
@@ -276,8 +269,7 @@ class BlockTagsTest {
 
     @Test
     fun `should ellipsize the name one line at a time before dropping the action group`() {
-        // 单行课程名 + 行动组：20 + 2 + 46 = 68；给 70 时信息组没了但课程名还能留两行→
-        // 两行需要 90，故降到 1 行
+        // 单行课程名 + 行动组：20 + 2 + 46 = 68；两行课程名需要 90
         val visible = selectVisibleContent(
             nameLineHeightsPx = twoNameLines,
             info = infoTags(),
@@ -308,7 +300,7 @@ class BlockTagsTest {
 
     @Test
     fun `should drop both location rows at once`() {
-        // 给 51 → 错峰会丢，地点两行作为整体一起消失，不留残行
+        // 51px 时地点两行作为整体一起消失，不留残行
         val visible = selectVisibleContent(
             nameLineHeightsPx = twoNameLines,
             info = infoTags(),

@@ -4,9 +4,9 @@ import kotlinx.serialization.Serializable
 import java.time.LocalTime
 
 /**
- * 作息表的季节类型。作息表结构固定，始终只有夏季、冬季两套。
+ * 作息表的季节类型。结构固定，始终只有夏季、冬季两套。
  *
- * @property label 中文名称，如 "夏季"
+ * @property label 中文名称，如 "春夏季"
  */
 enum class TimeTableSeason(val label: String) {
     SUMMER("春夏季"),
@@ -22,7 +22,7 @@ enum class TimeTableSeason(val label: String) {
  * 用户仅可修改小节的起止时间，大节的起止时间由所属小节实时推导。
  *
  * @property season 该作息表对应的季节
- * @property bigSections 所有大节，建议按 [BigSection.index] 升序排列
+ * @property bigSections 所有大节，按 [BigSection.index] 升序排列
  */
 @Serializable
 data class TimeTable(
@@ -35,7 +35,7 @@ data class TimeTable(
 }
 
 /**
- * 大节。显式定义，包含其小节划分。
+ * 大节，包含其小节划分。
  *
  * 大节的起止时间不是独立字段，而是「首小节开始时间 → 末小节结束时间」。
  *

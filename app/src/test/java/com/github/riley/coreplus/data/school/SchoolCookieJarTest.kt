@@ -12,14 +12,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [SchoolCookieJar] 的单元测试。
- *
- * 覆盖：
+ * [SchoolCookieJar] 行为规格：
  * - 保存后能按 URL 取回，`hasSession` 随之翻转
- * - 同名 Cookie 被新响应覆盖而不是叠加（避免 `Cookie` 头里出现两份 JSESSIONID）
+ * - 同名 Cookie 被新响应覆盖，不叠加
  * - 域 Cookie 对子域生效，host-only Cookie 不对子域生效
- * - 过期 Cookie 不再携带，且会顺带清出存储
+ * - 过期 Cookie 不再携带，并顺带清出存储
  * - `clear()` 之后彻底为空
+ * - 匹配只看域名与路径，不看 Secure
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -104,9 +103,7 @@ class SchoolCookieJarTest {
 
     @Test
     fun secureCookieIsStillSentOverHttp() {
-        // 学校系统是HTTP，但服务器可能错误地给Cookie设置了Secure属性。
-        // OkHttp的Cookie.matches()会因此返回false，导致登录时Cookie缺失。
-        // 我们的实现放宽了检查：只匹配域名和路径，不检查Secure。
+        // 服务器可能误标 Secure；匹配仍只看域名与路径。
         val secureCookie = Cookie.Builder()
             .name("JSESSIONID")
             .value("abc")
@@ -116,7 +113,6 @@ class SchoolCookieJarTest {
 
         jar.saveFromResponse(loginUrl, listOf(secureCookie))
 
-        // 即使是HTTP请求，也应该携带这个Cookie
         val sent = jar.loadForRequest(scheduleUrl)
         assertEquals(1, sent.size)
         assertEquals("abc", sent.first().value)
@@ -124,9 +120,8 @@ class SchoolCookieJarTest {
 
     @Test
     fun cookieFromCaptchaUrlIsSentToLoginUrl() {
-        // 模拟真实拓扑（端点名已泛化：本仓库不记录上游接口目录，真实值在 local.properties）：
-        // 验证码 URL 在应用前缀的根，登录 URL 在同一前缀下更深一层，两者路径不同但域名相同。
-        // 验证码 Cookie 的 Path 通常就是那个应用前缀，两个 URL 都应该匹配。
+        // 拓扑：验证码 URL 在应用前缀的根，登录 URL 同前缀更深一层；
+        // Path 为应用前缀的 Cookie 两者都匹配。
         val captchaUrl = "https://jw.example.com/upstream/captcha.do".toHttpUrl()
         val loginUrl = "https://jw.example.com/upstream/auth/login.do".toHttpUrl()
 
@@ -139,7 +134,6 @@ class SchoolCookieJarTest {
 
         jar.saveFromResponse(captchaUrl, listOf(cookie))
 
-        // 登录请求应该携带验证码会话的Cookie
         val sent = jar.loadForRequest(loginUrl)
         assertEquals(1, sent.size)
         assertEquals("captcha-session", sent.first().value)
@@ -156,7 +150,7 @@ class SchoolCookieJarTest {
         .build()
 
     private companion object {
-        /** 让测试里的 Cookie 至少「过期一秒以上」，避免与当前毫秒相同。 */
+        /** 过期提前量：1 秒。 */
         const val EXPIRED_MILLIS = 1_000L
     }
 }

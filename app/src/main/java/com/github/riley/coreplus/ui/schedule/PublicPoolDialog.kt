@@ -34,19 +34,15 @@ import com.github.riley.coreplus.ui.common.displayLocal
 import com.github.riley.coreplus.ui.common.toUserMessage
 
 /**
- * 公共课表缓存池的班级浏览对话框。
+ * 公共课表缓存池的班级浏览对话框：浏览不产生写操作，点选条目才发起导入。
  *
- * 选「公共缓存池」后**不经过登录**直接打开这里（数据源选择 → 本对话框 → 点选导入）。
- * 状态机与 ViewModel 的池字段一一对应，组件本身零业务判断：
- *
+ * 状态展示（组件本身零业务判断）：
  * - `loading` 且无旧数据：居中进度圈
- * - `error` 非 null：错误文案（复用 [toUserMessage]）+「重试」，错误展示在框内
- *   而不是 Snackbar——对话框遮罩下再弹 snackbar 等于同一件事说两遍
- * - 空列表（且非加载/错误态）：空态说明，引导登录自行拉取
+ * - `error` 非 null 且无旧数据：框内错误文案（[toUserMessage]）+「重试」
+ * - 空列表且非加载 / 错误态：空态说明
  * - 有数据：按服务端原序（学院 → 专业 → 班级）展示可点击条目
  *
- * 点选条目即发起导入，被点的条目进入内联进度并禁用，其余条目保持可读
- * （repository 侧的 mutex 保证串行，客户端只需防手滑双击）。
+ * 导入进行中：被点条目显示内联进度，其余条目禁用，且不允许点击外部关闭。
  */
 @Composable
 fun PublicPoolDialog(
@@ -87,7 +83,6 @@ fun PublicPoolDialog(
                 )
                 Spacer(Modifier.height(16.dp))
 
-                // 限高 + 内滚：班级再多也不把对话框撑出屏幕；min 高度让加载/错误态不塌陷
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -170,8 +165,8 @@ private fun PoolStateText(
 /**
  * 一个班级条目：班级名 + 学院 · 专业 + 「N 周 · M 门课 · 更新于 …」。
  *
- * 不展示 8 位班级键——那是对用户无意义的内部标识；`storedAt` 解析失败时
- * 省略「更新于」片段，其余照常显示（时间戳不是关键字段）。
+ * 班级键为 8 位定宽纯数字，仅作内部标识，不在界面上展示；`storedAt` 为 null 时
+ * 省略「更新于」片段。
  */
 @Composable
 private fun PoolClassEntry(

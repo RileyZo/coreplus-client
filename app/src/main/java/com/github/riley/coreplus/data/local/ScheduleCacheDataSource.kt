@@ -16,22 +16,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 课表的本地 JSON 缓存数据源。
+ * 课表的本地 JSON 缓存数据源，文件位于应用内部存储；**缓存不过期**。
  *
- * 技术设计文档 §3：存储形式为 kotlinx.serialization 的 JSON，文件放在应用内部存储；
- * **缓存不过期**，首次获取后整个学期直接使用。
+ * - **原子写**：由 [AtomicFileWriter] 完成（`*.tmp` → `fsync` → `renameTo`）。
+ * - **串行化**：[mutex] 仅保护写入，读取不加锁。
+ * - **损坏降级**：解析失败时坏文件备份为 `*.corrupt`，按「无缓存」返回 null。
  *
- * §9 把「缓存文件写入的原子性、异常处理」列为待办，本类一并解决：
- * - **原子写**：先写 `*.tmp`，`fsync` 落盘后再 `renameTo` 覆盖目标文件。
- *   POSIX 的 rename 是原子的且会替换已存在的目标，因此不存在「两个文件都没有」的窗口，
- *   进程在任意时刻被杀都只会留下完整的旧文件或完整的新文件。
- * - **串行化**：[mutex] 保证并发写入不会互相覆盖 tmp 文件。
- *   读取不加锁——rename 的原子性已保证读到的必然是某个完整版本。
- * - **损坏降级**：解析失败时把坏文件备份为 `*.corrupt` 便于排查，然后当作「无缓存」返回 null，
- *   而不是让应用崩溃。
- *
- * 本类是**无状态的磁盘访问器**：不做内存缓存。内存镜像由
- * `data/repository/ScheduleRepositoryImpl` 用 `StateFlow` 持有，避免每次读盘。
+ * 无状态的磁盘访问器，不做内存缓存；内存镜像由 `ScheduleRepositoryImpl` 持有。
  */
 @Singleton
 class ScheduleCacheDataSource @Inject constructor(
@@ -106,7 +97,7 @@ class ScheduleCacheDataSource @Inject constructor(
         }
     }
 
-    /** 把坏文件挪到 `.corrupt`，以便下次写入不被它挡住。失败无所谓，不影响主流程。 */
+    /** 把坏文件挪到 `.corrupt`；失败只记日志，不影响主流程。 */
     private fun quarantine(file: File) {
         runCatching {
             if (corruptFile.exists()) corruptFile.delete()

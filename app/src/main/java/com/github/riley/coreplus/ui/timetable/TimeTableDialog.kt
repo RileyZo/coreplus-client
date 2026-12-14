@@ -1,6 +1,5 @@
 package com.github.riley.coreplus.ui.timetable
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,12 +47,9 @@ import com.github.riley.coreplus.ui.common.display
 import java.time.LocalTime
 
 /**
- * 作息时间表窗口（技术设计文档 §6.4）。
+ * 作息时间表窗口：夏/冬切换 + 每个小节的起止时间编辑 + 恢复默认。
  *
- * 内容：夏/冬切换 + 每个小节的起止时间编辑 + 恢复默认。
- *
- * 时间选择器用**第二层对话框**而不是内嵌展开：`TimePicker` 本身就有 ~300dp 高，
- * 内嵌会把已经装了 5 个大节的窗口撑到需要滚动两屏。两层对话框各自滚动，交互更清楚。
+ * 时间选择器是叠在本窗口之上的第二层 Dialog，两层各自滚动。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,7 +146,7 @@ fun TimeTableDialog(
         }
     }
 
-    // 第二层：时间选择器。与上面的窗口是同级 Dialog，因此会叠在其上方
+    // 第二层：时间选择器，与上面的窗口是同级 Dialog，叠在其上方
     state.editing?.let { target ->
         TimePickerDialog(
             title = target.sectionLabel,
@@ -163,11 +159,10 @@ fun TimeTableDialog(
 }
 
 /**
- * 一个大节的编辑区：标题行显示大节号与推导出的起止时间，
+ * 一个大节的编辑区：标题行显示大节号与起止时间，
  * 下面每个小节一行 `1-1  [08:00] → [08:45]`，两端都可点开时间选择器。
  *
- * 大节的起止时间**只读**——技术设计文档 §2.3 规定它等于「首小节开始 → 末小节结束」，
- * 是推导值而非独立字段，因此不提供直接编辑入口。
+ * 大节的起止时间是「首小节开始 → 末小节结束」的推导值，只读。
  */
 @Composable
 private fun BigSectionEditor(
@@ -231,7 +226,7 @@ private fun BigSectionEditor(
     }
 }
 
-/** 可点击的时刻按钮。用 [TextButton] 而非自绘，天然带上点击态与无障碍语义。 */
+/** 可点击的时刻按钮，沿用 [TextButton] 的点击态与无障碍语义。 */
 @Composable
 private fun TimeButton(text: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -239,12 +234,7 @@ private fun TimeButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * 时间选择器弹层。
- *
- * Material3 只提供 [TimePicker] 组件、不提供配套的对话框，
- * 因此按官方推荐用 [AlertDialog] 承载。`is24Hour = true`：课表时间没有上下午歧义需求。
- */
+/** 时间选择器弹层，固定 24 小时制。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimePickerDialog(

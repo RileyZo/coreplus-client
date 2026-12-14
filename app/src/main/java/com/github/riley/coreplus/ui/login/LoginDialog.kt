@@ -52,34 +52,17 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.DataSourceType
 
 /**
- * 登录窗口。
+ * 登录窗口：只建立会话，不拉数据。
  *
- * **本窗口只建立会话，不拉数据**：登录按钮过去同时是拉取按钮（文案「登录并拉取课表」），
- * 现在提交成功后交给 [FetchConfirmDialog] 确认（技术设计文档 §6.8）。
- * 只有中转站会进确认窗口：学校直连拿不到姓名与冷却信息，[onLoginSucceeded] 那里会直接拉取。
+ * 提交成功后由外层分流：中转站进 [FetchConfirmDialog] 确认，
+ * 学校直连由 [onLoginSucceeded] 直接拉取。
  *
- * 用 [Dialog] 而不是独立页面：内容只有三个输入框，弹窗口比压入一个新页面更轻，
- * 也不需要引入导航库。
+ * [DisposableEffect] 在打开时调 [LoginViewModel.onDialogOpened]（拉新验证码 + 按开关预填凭据），
+ * 关闭时调 [LoginViewModel.clear] 抹掉所有凭据。
  *
- * ## 验证码图片可点击刷新
- *
- * 除了失败时的「点击重试」，正常情况下也允许用户主动点图片换一张——
- * 学校验证码有时扭曲到人也认不出，这时换一张比反复输错更省事。
- *
- * ## 打开时强制换一张验证码
- *
- * `Dialog` 不改变 `LocalViewModelStoreOwner`，[LoginViewModel] 由 Activity 持有、
- * 关闭对话框不会销毁它。若直接复用旧状态，很可能拿到一张已过期的验证码
- * （`captchaId` TTL 只有 300 秒）。因此用 [DisposableEffect] 在打开时调
- * [LoginViewModel.onDialogOpened]（拉新验证码 + 按开关预填凭据），
- * 关闭时 [LoginViewModel.clear] 抹掉所有凭据。
- *
- * ## 「记住账号和密码」
- *
- * 表单底部一个默认不勾选的复选框，**两种数据源都有**（本对话框只有一个，与来源无关）。
- * 它读写的是同一个持久化偏好，与「更多设置」里那个开关完全同步；
- * 勾选后只在登录成功时写入加密凭据，取消勾选会立即清除（见 [LoginViewModel.toggleRememberLogin]）。
- * 验证码永远不保存，也不参与预填。
+ * 「记住账号和密码」默认不勾选，两种数据源都有，与「更多设置」里的开关读写同一份持久化偏好：
+ * 勾选后只在登录成功时写入凭据，取消勾选立即清除（见 [LoginViewModel.toggleRememberLogin]）。
+ * 验证码不保存，也不参与预填。
  *
  * @param dataSource 数据源类型，决定从哪个后端获取验证码和提交登录
  */
@@ -194,7 +177,6 @@ fun LoginDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                // 复选框与文字各自只有一条触发路径（与「更多设置」的写法一致），不会重复切换
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = state.rememberLogin,
@@ -249,7 +231,7 @@ fun LoginDialog(
 }
 
 /**
- * 验证码图片区域。三种状态共用同一块尺寸，避免加载完成时整个表单跳一下。
+ * 验证码图片区域，三种状态共用同一尺寸。
  *
  * 整块可点击刷新：失败时是「重试」，成功时是「换一张」。
  */

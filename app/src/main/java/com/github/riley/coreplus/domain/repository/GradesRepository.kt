@@ -5,13 +5,10 @@ import com.github.riley.coreplus.domain.model.Grades
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 成绩仓库：`GET /grades` 的缓存与刷新落点，策略与 [ScheduleRepository] 完全一致。
+ * 成绩仓库：`GET /grades` 的缓存与刷新落点，策略与 [ScheduleRepository] 一致。
  *
- * - **只有中转站一条来源**：成绩契约只定义了后端端点，学校直连没有成绩解析器、
- *   公共池没有成绩池，因此 [refresh] 不带数据源参数。
- * - **不自动联网**：拉取必须先建立会话（登录需要验证码，数据层无法静默完成），
- *   且中转站有按学号的拉取冷却，必须经确认窗口让用户决定。
- *   实际策略是「缓存命中即返回，未命中由 UI 走登录 / 确认流程后显式调用 [refresh]」。
+ * - **只有中转站一条来源**：[refresh] 不带数据源参数。
+ * - **不自动联网**：缓存命中即返回，未命中由 UI 走登录 / 确认流程后显式调用 [refresh]。
  * - **整体覆盖**：一次请求拿回全部学期，不存在部分成功；失败时缓存保持原样。
  */
 interface GradesRepository {
@@ -19,8 +16,7 @@ interface GradesRepository {
     /**
      * 缓存的变化流。
      *
-     * 初始值为磁盘上的现有缓存（可能为 null，表示无缓存）；刷新成功后重新发射，
-     * 成绩对话框因此能在拉取完成后自动更新，无需手动通知。
+     * 初始值为磁盘上的现有缓存（可能为 null，表示无缓存）；刷新成功后重新发射。
      */
     val grades: Flow<Grades?>
 
@@ -31,8 +27,7 @@ interface GradesRepository {
      * 拉取全部学期成绩并**整体覆盖**缓存。
      *
      * 无有效会话时不发起请求，直接返回 [GradesRefreshResult.Failure]
-     * （[AppError.LoginRequired]）。解析出一门课都没有的响应同样按失败处理
-     * （空响应守卫），绝不用空数据覆盖已缓存的成绩。
+     * （[AppError.LoginRequired]）。解析出一门课都没有的响应同样按失败处理，绝不用空数据覆盖已缓存的成绩。
      */
     suspend fun refresh(): GradesRefreshResult
 }

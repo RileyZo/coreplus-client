@@ -26,13 +26,10 @@ import com.github.riley.coreplus.ui.theme.alertColor
 
 
 /**
- * 课程详情对话框（技术设计文档 §6.2「点击课程块可查看 / 编辑 / 删除」）。
+ * 课程详情对话框：只展示 [block] 的详情，不触发网络请求。
  *
- * 本轮实现**查看**与**删除**；编辑表单留待后续。
- *
- * 删除按钮下面固定挂一句提醒：本地删除只改缓存，下次刷新会被学校数据覆盖回来，
- * 而且临时调课本来就不会同步到学校系统——这是技术设计文档 §3 明确接受的取舍，
- * 但用户得知道，否则会把这里当成「请假/调课」的正式入口。
+ * 关闭不产生副作用；「删除」才调用 [onDelete]。本地删除只改缓存，下次刷新会被学校
+ * 数据覆盖，临时调课也不同步到学校系统（对话框内固定展示该提醒）。
  */
 @Composable
 fun CourseDetailDialog(
@@ -48,7 +45,7 @@ fun CourseDetailDialog(
             Column {
                 Text(text = course.name, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(4.dp))
-                // 节次与时间是「实时算出来」的，随作息表切换而变（技术设计文档 §4）
+                // 节次与时间由当前作息表实时推导
                 Text(
                     text = listOf(
                         course.weekday.label,
@@ -70,9 +67,6 @@ fun CourseDetailDialog(
                     )
                     Spacer(Modifier.height(12.dp))
                 }
-                // 错峰说明：措辞刻意绑定「第 2 大节」而不是「本课程下课时间」——
-                // 合并块可能同时跨第 2、3 大节，说成整块延后会给出错误的时刻。
-                // 这也是窄列下标签被丢弃后的兜底解释入口。
                 if (block.staggeredDismissal) {
                     Text(
                         text = stringResource(
@@ -87,7 +81,6 @@ fun CourseDetailDialog(
                 }
 
                 DetailRow(R.string.course_detail_teacher, course.teacher)
-                // 只在确实有分组时插入：否则每节普通课都会多出一行「分组：未提供」
                 if (course.group.isNotBlank()) {
                     DetailRow(R.string.course_detail_group, course.group)
                 }
@@ -121,7 +114,7 @@ fun CourseDetailDialog(
     )
 }
 
-/** 一行「标签 + 值」。值为空时显示占位文案，避免出现空行让用户以为数据丢了。 */
+/** 一行「标签 + 值」，值为空时显示占位文案。 */
 @Composable
 private fun DetailRow(labelRes: Int, value: String) {
     Row(

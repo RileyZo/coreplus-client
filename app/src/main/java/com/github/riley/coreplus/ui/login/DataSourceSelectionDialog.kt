@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,21 +28,14 @@ import com.github.riley.coreplus.R
 import com.github.riley.coreplus.domain.model.DataSourceType
 
 /**
- * 数据源选择对话框。
+ * 数据源选择对话框，可见性由 `ScheduleUiState.dataSourcePickerVisible` 控制。
  *
- * 两个入口都会打开它（可见性由 `ScheduleUiState.dataSourcePickerVisible` 统一控制）：
- * - 用户点「刷新课表」
- * - 无缓存首屏（ViewModel 自动弹出）
+ * 入口：用户点「刷新课表」，以及无缓存首屏由 ViewModel 自动弹出。
  *
- * 让用户选择获取方式：
- * - 从教务系统直接获取（需校园网，速度快）
- * - 从中转站获取（不需要校园网，速度慢）
- * - 从公共缓存池获取（无需登录，浏览并导入同学共享的班级课表）
- *
- * 三种选择的下一步各不相同（分流在 `ScheduleViewModel.onDataSourceSelected`）：
- * - 教务系统直连：总是进登录表单（学校 Cookie 不落盘，每次刷新重新登录）
- * - 中转站：**已有有效会话时跳过登录**，直接进 `FetchConfirmDialog`；没有才进登录表单
- * - 公共缓存池：**不走登录**，由 ViewModel 直接打开班级浏览对话框
+ * 选定后的分流在 `ScheduleViewModel.onDataSourceSelected`：
+ * - 教务系统直连：总是进登录表单，每次刷新重新登录
+ * - 中转站：已有有效会话时跳过登录，直接进 `FetchConfirmDialog`
+ * - 公共缓存池：不走登录，直接打开班级浏览对话框
  */
 @Composable
 fun DataSourceSelectionDialog(
@@ -122,9 +114,7 @@ fun DataSourceSelectionDialog(
     }
 }
 
-/**
- * 数据源选择按钮：水平布局，左侧图标 + 右侧文字（标题 + 描述）。
- */
+/** 数据源选项按钮：左侧图标 + 右侧标题与描述。 */
 @Composable
 private fun DataSourceButton(
     icon: Int,

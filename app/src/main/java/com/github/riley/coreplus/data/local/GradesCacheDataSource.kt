@@ -16,14 +16,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 成绩的本地 JSON 缓存数据源，与 [ScheduleCacheDataSource] 同一套约定：
- * - **原子写**：先写 `*.tmp`，`fsync` 落盘后 `renameTo` 覆盖目标（[AtomicFileWriter]），
- *   进程任意时刻被杀都只会留下完整的旧文件或完整的新文件。
- * - **串行化**：[mutex] 保证并发写入不互相覆盖 tmp 文件；读取不加锁。
- * - **损坏降级**：解析失败时把坏文件备份为 `*.corrupt`，当作「无缓存」返回 null。
+ * 成绩的本地 JSON 缓存数据源，约定与 [ScheduleCacheDataSource] 一致：
+ * - **原子写**：[AtomicFileWriter]（`*.tmp` → `fsync` → `renameTo`）。
+ * - **串行化**：[mutex] 仅保护写入，读取不加锁。
+ * - **损坏降级**：解析失败时坏文件备份为 `*.corrupt`，按「无缓存」返回 null。
  * - **缓存不过期**：服务端不留副本，本地缓存是冷却期内展示的唯一依据。
  *
- * 本类是**无状态的磁盘访问器**：内存镜像由 `GradesRepositoryImpl` 用 `StateFlow` 持有。
+ * 无状态的磁盘访问器；内存镜像由 `GradesRepositoryImpl` 持有。
  */
 @Singleton
 class GradesCacheDataSource @Inject constructor(
@@ -98,7 +97,7 @@ class GradesCacheDataSource @Inject constructor(
         }
     }
 
-    /** 把坏文件挪到 `.corrupt`。失败无所谓，不影响主流程。 */
+    /** 把坏文件挪到 `.corrupt`；失败只记日志，不影响主流程。 */
     private fun quarantine(file: File) {
         runCatching {
             if (corruptFile.exists()) corruptFile.delete()

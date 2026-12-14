@@ -1,17 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-      记住的教务账号与密码（Android Keystore 加密的密文）不参与备份。
-
-      密钥本身就在 Keystore 里、天生不可迁移，所以带上去也只是个解不开的块；
-      但「凭据类文件一律不出本机」这条规则值得写在配置里而不是依赖推导，
-      免得将来改备份策略时把漏洞放出来。路径对应 context.filesDir 下的文件。
-    -->
+    <!-- credential_vault.enc：filesDir 下经 Android Keystore 加密的凭据文件。 -->
     <exclude domain="file" path="credential_vault.enc" />
 </full-backup-content>

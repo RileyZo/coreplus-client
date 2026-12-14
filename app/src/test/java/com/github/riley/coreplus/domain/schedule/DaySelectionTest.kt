@@ -5,11 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * [DaySelection] 的单元测试（技术设计文档 §6.1 列表布局的「看哪天」）。
- *
- * 只验证两条规则：
- * - 没选过就跟随今天，且目标日不可见时退到**它前面最近的一个可见日**；
- * - 平移在可见范围内首尾循环，被藏起来的日子直接跳过。
+ * [DaySelection] 契约：
+ * - 没选过则跟随今天；目标日不可见时退到它前面最近的一个可见日
+ * - 平移在可见范围内首尾循环，被隐藏的日子直接跳过
  */
 class DaySelectionTest {
 
@@ -49,7 +47,7 @@ class DaySelectionTest {
 
     @Test
     fun `today outside the visible range should fall back to the nearest earlier visible day`() {
-        // 周六、周日被藏起来时看周五，而不是跳到周一：刚上完的课比下周的课更近
+        // 周六、周日隐藏时退到周五，不跳到周一。
         assertEquals(Weekday.FRIDAY, DaySelection.resolve(null, Weekday.SATURDAY, weekdays))
         assertEquals(Weekday.FRIDAY, DaySelection.resolve(null, Weekday.SUNDAY, weekdays))
         assertEquals(Weekday.FRIDAY, DaySelection.resolve(Weekday.SUNDAY, Weekday.MONDAY, weekdays))

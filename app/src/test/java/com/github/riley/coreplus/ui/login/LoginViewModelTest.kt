@@ -43,15 +43,10 @@ import java.time.LocalDate
 /**
  * [LoginViewModel] 里「记住账号和密码」相关行为的单元测试。
  *
- * 三个协作者全部替换成内存实现，因此这里考的是**编排规则**而不是存储细节
- * （加解密本身由 `CredentialVaultImplTest` 覆盖）：
  * - 只有勾选 + 登录成功才保存
  * - 取消勾选会连带删除，并且确实删掉了才提示
  * - 预填只在开关打开时发生，且不覆盖用户已输入的内容
  * - 关闭对话框清空内存表单，但不动已保存的凭据
- *
- * 用 [UnconfinedTestDispatcher] 作为 Main：假实现都不会真正挂起，
- * `viewModelScope.launch` 因此是即时完成的，断言可以紧跟在调用之后。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -83,12 +78,7 @@ class LoginViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /**
-     * 订阅提示 Channel。
-     *
-     * 必须用 [backgroundScope]：`toList` 永不结束（Channel 不会自己关闭），
-     * 挂在测试体上会让 `runTest` 等到超时才报 UncompletedCoroutinesError。
-     */
+    /** 订阅提示 Channel，必须挂在 [backgroundScope] 上。 */
     private fun TestScope.collectNotices() {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.messages.toList(notices)
@@ -125,7 +115,6 @@ class LoginViewModelTest {
         viewModel.submit()
 
         assertEquals("20230001" to "hunter2", vault.saved)
-        // 落盘的只有密文那一份；内存里的密码仍按原约定立刻抹掉
         assertEquals("", viewModel.uiState.value.password)
         assertEquals("20230001", viewModel.uiState.value.studentId)
         assertTrue(settings.rememberLoginState.value)
@@ -176,7 +165,7 @@ class LoginViewModelTest {
     @Test
     fun `opening the dialog should not prefill when remembering is off`() = runTest(dispatcher) {
         collectNotices()
-        // 之前存过、后来把开关关了（正常情况下会连带删除，这里只验证读取不看残值）
+        // 预填只看开关，不看 vault 里的残值
         vault.stored = RememberedLogin("20230001", "hunter2")
 
         viewModel.onDialogOpened(DataSourceType.SCHOOL_DIRECT)
@@ -212,7 +201,7 @@ class LoginViewModelTest {
         assertEquals("", viewModel.uiState.value.password)
         assertNotNull(vault.stored)
 
-        // 复位 prefilled：重新打开对话框仍能填充
+        // clear() 后重新打开对话框仍会预填
         viewModel.onDialogOpened(DataSourceType.BACKEND)
         assertEquals("hunter2", viewModel.uiState.value.password)
     }
@@ -262,7 +251,6 @@ class LoginViewModelTest {
         var loginError: AppError? = null
 
         override suspend fun captcha(source: DataSourceType): CaptchaResult =
-            // 验证码取不到不影响本文件的断言：refreshCaptcha 不会动学号与密码字段
             CaptchaResult.Failure(AppError.MalformedResponse)
 
         override suspend fun login(credentials: LoginCredentials, source: DataSourceType): AppError? {
@@ -270,7 +258,6 @@ class LoginViewModelTest {
             return loginError
         }
 
-        // 本文件只跑凭据与表单路径，不关心会话：空内容即可
         override suspend fun logout(source: DataSourceType) = Unit
 
         override suspend fun activeSession(source: DataSourceType): LoginSession? = null

@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * [GradesCacheDataSource] 的单元测试，镜像 `ScheduleCacheDataSourceTest`：
+ * [GradesCacheDataSource] 行为规格：
  * - 写后读往返相等
  * - 写入后不残留 .tmp 文件
  * - 损坏降级：非法 JSON → read() 返回 null 且出现 .corrupt 备份

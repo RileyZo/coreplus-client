@@ -3,26 +3,18 @@ package com.github.riley.coreplus.data.school
 /**
  * 学校教务系统登录凭据编码器。
  *
- * 实现学校系统要求的自定义 Base64 编码算法，将学号和密码编码后拼接提交。
- *
- * 本对象是上游登录页前端 JavaScript（`encodeInp` / `getEncoded`）的逐行移植，
- * 属于**必须与前端严格一致的兼容层**，不是可自由重构的实现：
- * [KEY_STR] 字符集、位移组合方式、`===` 填充规则以及拼接用的分隔符 `%%%`
- * 任何一处改动都会让服务端解出错误凭据，表现为登录静默失败。
+ * 上游要求的自定义 Base64 变体，编码后拼接提交。
+ * 字符集 [KEY_STR]、位移组合方式、`=` 填充规则与分隔符 `%%%` 必须与上游前端一致，不可改动。
  */
 object SchoolCredentialEncoder {
 
-    /** Base64 字符集，与学校系统前端 JavaScript 一致。 */
+    /** Base64 字符集。 */
     private const val KEY_STR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
 
     /** 哨兵值，表示"没有更多字符"。 */
     private const val NO_CHAR = -1
 
-    /**
-     * 编码单个字段（学号或密码）。
-     *
-     * 移植自学校系统前端的 `encodeInp` 函数，使用自定义 Base64 变体。
-     */
+    /** 编码单个字段（学号或密码）。 */
     private fun encodeInput(input: String): String {
         val output = StringBuilder()
         var i = 0
@@ -48,13 +40,9 @@ object SchoolCredentialEncoder {
     }
 
     /**
-     * 编码学号和密码，返回学校系统要求的格式。
+     * 编码学号和密码。
      *
-     * 格式为：`encodedAccount%%%encodedPassword`
-     *
-     * @param account 学号
-     * @param password 密码
-     * @return 编码后的字符串
+     * 格式：`encodedAccount%%%encodedPassword`
      */
     fun encode(account: String, password: String): String {
         return "${encodeInput(account)}%%%${encodeInput(password)}"

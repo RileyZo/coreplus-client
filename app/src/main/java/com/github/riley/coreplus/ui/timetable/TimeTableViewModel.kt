@@ -23,8 +23,7 @@ import javax.inject.Inject
  * 作息时间表窗口的状态。
  *
  * @property editing 非 null 时显示时间选择器，指明正在改哪个小节的哪一端
- * @property errorText 内联错误文案。这里用内联文本而不是 Snackbar：
- *   错误只与刚编辑的那一行有关，显示在窗口内部更贴近上下文
+ * @property errorText 内联错误文案，显示在窗口内部而非 Snackbar
  */
 data class TimeTableUiState(
     val initializing: Boolean = true,
@@ -38,10 +37,7 @@ data class TimeTableUiState(
 }
 
 /**
- * 正在编辑的小节。
- *
- * 记录的是**定位信息**而非 `Section` 实例：用户在时间选择器上操作期间，
- * 仓库里的作息表可能已被别处改动，用下标重新查一次才拿得到最新值。
+ * 正在编辑的小节，按下标定位而非持有 `Section` 实例，读取时以仓库最新数据为准。
  *
  * @property editingStart true 表示正在改开始时间，false 表示改结束时间
  */
@@ -57,12 +53,11 @@ data class EditingSection(
 /**
  * 作息时间表窗口的 ViewModel。
  *
- * 技术设计文档 §2.3：结构固定，用户只能修改小节的起止时间；大节的起止时间由首末小节推导。
- * §6.4：入口在顶部，两套作息表对应夏/冬，可修改起止时间，提供「恢复默认」。
+ * 结构固定：用户只能修改小节的起止时间，大节的起止时间由首末小节推导；
+ * 两套作息表对应夏/冬，提供「恢复默认」。
  *
- * 切换季节会立即持久化（§7 要求「当前作息表的选择需持久化存储，重启后恢复」），
- * 并且课表上的时间会**立刻重算**——`ScheduleViewModel` 与本 ViewModel 共享同一个
- * 单例 `TimeTableRepository`，季节一变，两边的 Flow 同时收到新值（§4「切换作息表后立即重算」）。
+ * 切换季节立即持久化；与 `ScheduleViewModel` 共用同一个 [TimeTableRepository] 单例，
+ * 季节变更时两侧 Flow 同时收到新值，课表时间随之重算。
  */
 @HiltViewModel
 class TimeTableViewModel @Inject constructor(
@@ -91,7 +86,7 @@ class TimeTableViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), TimeTableUiState())
 
-    /** 切换夏/冬。同时收起时间选择器：它的下标指向的是切换前那套表。 */
+    /** 切换夏/冬，同时收起时间选择器。 */
     fun selectSeason(season: TimeTableSeason) {
         interaction.update { it.copy(editing = null) }
         viewModelScope.launch { timeTableRepository.select(season) }
@@ -119,11 +114,10 @@ class TimeTableViewModel @Inject constructor(
     }
 
     /**
-     * 提交时间选择器的结果。
+     * 提交时间选择器的结果：只改被点的那一端，另一端保留原值。
      *
-     * 只改被点的那一端，另一端保留原值。若 resulting 区间非法（开始不早于结束），
-     * `TimeTableRepository.updateSection` 会返回 false 且**不写入任何数据**，
-     * 这里把它翻译成内联错误提示。
+     * 区间非法（开始不早于结束）时 `TimeTableRepository.updateSection` 返回 false 且不写入任何数据，
+     * 此处转为内联错误提示。
      */
     fun confirmEdit(hour: Int, minute: Int) {
         val target = interaction.value.editing ?: return
@@ -155,7 +149,7 @@ class TimeTableViewModel @Inject constructor(
         }
     }
 
-    /** 恢复当前季节的内置默认作息（技术设计文档 §2.3）。 */
+    /** 恢复当前季节的内置默认作息。 */
     fun restoreDefaults() {
         val season = uiState.value.season
         viewModelScope.launch {

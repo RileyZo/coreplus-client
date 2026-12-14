@@ -6,9 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 仪器化测试骨架，运行在已连接的设备或模拟器上。
- */
+/** 仪器化测试：必须运行在已连接的设备或模拟器上。 */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
     @Test

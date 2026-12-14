@@ -24,19 +24,16 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * [BackgroundImageStore] 的单元测试（Robolectric 提供真实的 Bitmap 解码与 ContentResolver）。
- *
- * 覆盖背景图「存内部副本」策略的关键承诺：
+ * [BackgroundImageStore] 行为规格：
  * - 导入 → 读取往返：尺寸一致、不残留临时文件
  * - 超大图按最长边 ≤2048px 降采样
- * - 损坏 / 缺失文件返回 null 而不抛异常（背景丢了课表照常能用）
- * - 打不开的 Uri 导入返回 false（由 ViewModel 转成 Snackbar 提示）
- * - 重复导入覆盖旧图（「再次点击图片 = 重新选图」的底层支撑）
+ * - 损坏 / 缺失文件 load 返回 null，不抛异常
+ * - 打不开的 Uri 或非图片内容 import 返回 false 且不落盘
+ * - 重复导入覆盖旧图
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
-// 必须用原生图形栈：LEGACY 影子对解不出的数据会伪造一张假 Bitmap 而不是返回 null，
-// 「损坏文件返回 null」的断言只有真实解码才成立
+// 须用 NATIVE 图形栈：LEGACY 影子对不可解码数据会返回伪造 Bitmap。
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BackgroundImageStoreTest {
 
@@ -59,7 +56,7 @@ class BackgroundImageStoreTest {
         backgroundDir.listFiles()?.forEach { it.delete() }
     }
 
-    /** 生成一张纯色 PNG 的字节流，模拟用户在选图器里选中的内容。 */
+    /** 生成一张纯色 PNG 的字节流。 */
     private fun pngBytes(width: Int, height: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.RED)
@@ -69,7 +66,7 @@ class BackgroundImageStoreTest {
         return out.toByteArray()
     }
 
-    /** 把字节流注册到 ShadowContentResolver，让 store 能像真机一样经 Uri 打开它。 */
+    /** 把字节流注册到 ShadowContentResolver，供 [store] 经 Uri 打开。 */
     private fun registerUri(bytes: ByteArray): Uri {
         val uri = Uri.parse("content://test/background.png")
         shadowOf(context.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
@@ -93,7 +90,6 @@ class BackgroundImageStoreTest {
     fun `import does not leave tmp files behind`() = runTest {
         store.import(registerUri(pngBytes(64, 64)))
 
-        // 先写 tmp 再原子 rename：完成后目录里只该有正式文件
         assertEquals(listOf("schedule_background.img"), backgroundDir.listFiles()?.map { it.name })
     }
 
@@ -125,7 +121,6 @@ class BackgroundImageStoreTest {
 
     @Test
     fun `import returns false when uri cannot be opened`() = runTest {
-        // 未注册任何输入流的 Uri：打不开 → 导入失败，但不抛给调用方
         assertFalse(store.import(Uri.parse("content://test/missing.png")))
         assertFalse(store.exists())
     }

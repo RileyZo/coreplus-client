@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,18 +41,14 @@ import com.github.riley.coreplus.ui.common.display
 /**
  * 成绩对话框（溢出菜单「成绩」入口）。
  *
- * 打开即展示**持久化缓存**的成绩（初始无缓存时为空态），不产生任何网络请求；
- * 「刷新成绩」把用户交给 ViewModel 分流：已登录 → 拉取确认窗口，未登录 → 登录框。
- * 那两个窗口叠在本对话框之上，本对话框全程不关——拉取成功后仓库流发射新缓存，
- * 这里自动重组出新成绩，无需任何手动通知。
- *
- * 组件零业务判断（与 [com.github.riley.coreplus.ui.schedule.PublicPoolDialog] 同约定）：
- * 学期倒序已在 ViewModel 派生好（[termsNewestFirst]），这里只负责画。
- * 错误提示走主界面 Snackbar（与课表拉取一致），框内不做重复的错误区。
+ * 打开即展示持久化缓存的成绩（无缓存时为空态），不产生任何网络请求；
+ * 「刷新成绩」由 ViewModel 分流：已登录 → 拉取确认窗口，未登录 → 登录框，
+ * 两者叠在本对话框之上，本对话框全程不关。
+ * 学期倒序由 ViewModel 派生，组件不做业务判断；错误提示走主界面 Snackbar，框内不设错误区。
  *
  * @param grades 缓存全量；null 表示无缓存（空态）
  * @param termsNewestFirst 按学期倒序的分组，最新学期在最上
- * @param refreshing 成绩拉取进行中：刷新入口禁用并转圈，防止重复提交
+ * @param refreshing 成绩拉取进行中：刷新入口禁用并转圈
  */
 @Composable
 fun GradesDialog(
@@ -66,7 +61,7 @@ fun GradesDialog(
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
-        // 拉取进行中点外部不关：确认窗口可能还叠在上面，误触关闭会把流程打断
+        // 拉取进行中不允许点外部关闭
         properties = DialogProperties(dismissOnClickOutside = !refreshing),
     ) {
         Card(
@@ -115,7 +110,6 @@ fun GradesDialog(
                 }
                 Spacer(Modifier.height(12.dp))
 
-                // 限高 + 内滚：63 门课也不把对话框撑出屏幕；min 高度让空态不塌陷
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -156,7 +150,7 @@ fun GradesDialog(
     }
 }
 
-/** 官方口径汇总卡：两行两列。平均数为 null 时显「—」，绝不自行加权补算。 */
+/** 汇总卡（数值均为后端下发口径）：两行两列；平均数为 null 时显示占位文案，不自行加权补算。 */
 @Composable
 private fun SummaryCard(summary: GradesSummary) {
     val unavailable = stringResource(R.string.grades_value_unavailable)
@@ -210,7 +204,7 @@ private fun SummaryCell(labelRes: Int, value: String, modifier: Modifier = Modif
     }
 }
 
-/** 无缓存空态：说明 + 「刷新成绩」按钮（初始状态就是这里）。 */
+/** 无缓存空态：说明 + 「刷新成绩」按钮。 */
 @Composable
 private fun GradesEmptyState(refreshing: Boolean, onRefresh: () -> Unit) {
     Column(
@@ -283,7 +277,7 @@ private fun GradeCourseRow(course: GradeCourse, onClick: () -> Unit) {
                         }
                     }
                 }
-                // 次行只拼非空片段：上游留空的字段不占位，避免一串「· ·」
+                // 次行只拼非空片段，用「 · 」分隔
                 Text(
                     text = listOfNotNull(
                         stringResource(R.string.grades_credits_unit, course.credits.display()),

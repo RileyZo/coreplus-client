@@ -6,15 +6,12 @@ import kotlin.math.max
 /**
  * 课程块里的文本排版工具。
  *
- * 课表的一列只有两个全角字符宽，交给 Compose 自动换行会在任意位置断开；
- * 而按「字符数」硬切（早期实现是 `chunked(2)`）照样会踩坑：
- * `形势与政策（五）` 被切成 `策（` / `五）`，括号被劈成两半，非常难看。
- *
- * [splitCourseName] 改为按**显示宽度**分行，并保证下面这些「整体」不被拆开：
+ * 课表的一列只有两个全角字符宽。[splitCourseName] 按**显示宽度**分行，
+ * 下列「整体」不被拆开：
  * 1. 括号组 `(…)` 是一个原子片段，永远同行出现 → `形势 / 与政 / 策 / (五)`；
  * 2. 连续的英文字母、数字是一个原子片段 → `Java` 不会被切成 `Ja` / `va`；
  * 3. 避头标点（`,` `。` `）` 之类）不允许出现在行首，一律并入前一个片段；
- * 4. 半角字符按 0.5 个全角宽度计，因此 `C++` 这类短英文能和大字挤进同一行。
+ * 4. 半角字符按 0.5 个全角宽度计。
  */
 
 /** 半角（ASCII）字符相对全角字符的宽度。 */
@@ -23,22 +20,18 @@ private const val HALF_WIDTH = 0.5f
 /** 一行能容纳的全角字符数，与课表列宽一致。 */
 private const val NAME_LINE_WIDTH = 2f
 
-/** 宽度累加是浮点运算，比较时留一点容差，避免 `1.5 + 0.5 > 2` 被误判。 */
+/** 宽度累加时的浮点比较容差。 */
 private const val WIDTH_EPSILON = 0.001f
 
 /**
- * 不允许出现在行首的标点（中文排版里的「避头」规则）。
- *
- * 全角标点已由 [processHalfWidth] 转成半角，这里两种写法都列出来以防漏。
- * 注意不含 `(`：开括号走「括号组」逻辑。
+ * 不允许出现在行首的标点（避头规则），全角与半角两种写法都列出。
+ * 不含 `(`，开括号走括号组逻辑。
  */
 private const val LINE_START_FORBIDDEN = ".,;:!?%~、。〕】》”’)"
 
 /**
  * 课程名分行：转半角后按显示宽度贪心装箱，每行不超过 [lineWidth] 个全角字符。
- *
- * 宽度按「宁可留白也不溢出」估算（半角记 0.5，实际字体里括号更窄），
- * 因此排出来的行永远不会被 [androidx.compose.ui.text.style.TextOverflow.Clip] 裁掉。
+ * 宽度按半角 0.5 / 全角 1 估算，结果行不会被 [androidx.compose.ui.text.style.TextOverflow.Clip] 裁掉。
  */
 internal fun splitCourseName(name: String, lineWidth: Float = NAME_LINE_WIDTH): List<String> {
     val lines = mutableListOf<String>()
@@ -64,7 +57,7 @@ internal fun splitCourseName(name: String, lineWidth: Float = NAME_LINE_WIDTH): 
 
 /**
  * 把文本切成「不可再分」的片段：括号组、英数串各成一片，单个汉字各成一片，
- * 避头标点并入前一片；空白直接丢弃（本身就是天然断点）。
+ * 避头标点并入前一片；空白直接丢弃。
  */
 private fun atomicGroups(text: String): List<String> {
     val groups = mutableListOf<String>()
@@ -81,7 +74,7 @@ private fun atomicGroups(text: String): List<String> {
                         groups += text.substring(i, close + 1)
                         i = close + 1
                     }
-                    // 括号没配上：把剩下的整体当作一片，至少不让开括号孤零零留在行尾
+                    // 括号未闭合：剩余部分整体作为一片
                     else -> {
                         groups += text.substring(i)
                         i = text.length
@@ -114,10 +107,7 @@ private fun atomicGroups(text: String): List<String> {
     return groups
 }
 
-/**
- * 单个片段本身超过行宽时（长英文单词、超长括号组）按字符均分，
- * 保证每片都不超过 [lineWidth]，否则装箱会直接溢出被裁。
- */
+/** 单个片段本身超过行宽时按字符均分，保证每片不超过 [lineWidth]。 */
 private fun splitOversized(group: String, lineWidth: Float): List<String> {
     val width = displayWidth(group)
     if (width <= lineWidth + WIDTH_EPSILON || group.length < 2) return listOf(group)
@@ -136,18 +126,13 @@ private fun displayWidth(text: String): Float {
     return width
 }
 
-/** ASCII 可见字符算半角；括号在多数中文字体里更窄，按 0.5 估是偏安全的上界。 */
+/** ASCII 可见字符（0x21..0x7E）算半角。 */
 private fun isHalfWidthChar(c: Char): Boolean = c.code in 0x21..0x7E
 
 private fun isLatin(c: Char): Boolean =
     c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9'
 
-/**
- * 全角转半角：`（五）` → `(五)`。
- *
- * 半角括号比全角窄一半，`形势与政策(五)` 从 9 格缩到 8 格，
- * 少一行、也少了全角括号在竖排里那种松垮的感觉。
- */
+/** 全角转半角：`（五）` → `(五)`，`U+3000` → 普通空格。 */
 internal fun processHalfWidth(text: String): String = buildString {
     text.forEach { c ->
         append(

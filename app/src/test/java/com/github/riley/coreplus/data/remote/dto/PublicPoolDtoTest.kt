@@ -9,15 +9,12 @@ import java.time.Month
 import java.time.OffsetDateTime
 
 /**
- * 公共缓存池 DTO 的解析与映射测试。
+ * 公共缓存池 DTO 的解析与映射契约：
+ * 1. 示例 JSON 能原样解出，字段语义不错位；
+ * 2. 单条正文与 `GET /schedule` 逐字段等价（共用同一个 [toSchedule]）；
+ * 3. 脏数据降级：`storedAt` 非法只丢时间戳，坏课程条目只丢那一条。
  *
- * 钉住三件事：
- * 1. API 文档 §3 的示例 JSON 能原样解出，字段语义不错位；
- * 2. 单条正文与 `GET /schedule` **逐字段等价**（复用同一个 [toSchedule] 是契约要求，测试把它钉死）；
- * 3. 脏数据降级不炸：`storedAt` 非法只丢时间戳，坏课程条目只丢那一条。
- *
- * [json] 复刻 `di/DataModule.provideJson` 的配置——DTO 解码走的就是这一个实例，
- * 配置不一致时这里绿、线上红，毫无意义。
+ * [json] 与 `di/DataModule.provideJson` 同配置。
  */
 class PublicPoolDtoTest {
 
@@ -159,14 +156,13 @@ class PublicPoolDtoTest {
         assertEquals("实训楼A-305", course.location)
         assertEquals("王敏", course.teacher)
         assertEquals(3, course.bigSection)
-        // 文档契约：无课周是空数组而非省略；第 2 周映射后依然存在
+        // 无课周为空数组而非省略。
         assertTrue(requireNotNull(schedule.week(2)).courses.isEmpty())
     }
 
     @Test
     fun `pool body maps byte-for-byte like the authenticated schedule endpoint`() {
-        // 同一段课表正文分别伪装成 GET /schedule 与 GET /schedule/pool/{key}，
-        // 两条来源必须产出完全相等的 Schedule（渲染与缓存共用同一形状的根基）
+        // 同一段正文经两条端点映射，产出的 Schedule 必须完全相等。
         val body = """
             {
               "totalWeeks": 3,
@@ -233,7 +229,6 @@ class PublicPoolDtoTest {
 
     @Test
     fun `OffsetDateTime sanity guard for the fixed offset sample`() {
-        // 上面断言依赖解析行为本身，这条独立锚定 parse 语义（带 +08:00 偏移可解）
         assertEquals(OffsetDateTime.parse("2026-12-07T19:46:16.46+08:00").hour, 19)
     }
 }

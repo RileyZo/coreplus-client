@@ -53,7 +53,6 @@ fun AboutSoftwareDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(24.dp)
             ) {
-                // 标题
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
@@ -83,7 +82,6 @@ fun AboutSoftwareDialog(
 
                 HorizontalDivider()
 
-                // 版本信息
                 Text(
                     text = stringResource(R.string.about_version_info),
                     style = MaterialTheme.typography.titleMedium
@@ -99,7 +97,6 @@ fun AboutSoftwareDialog(
 
                 HorizontalDivider()
 
-                // 项目地址
                 Text(
                     text = stringResource(R.string.about_project_address),
                     style = MaterialTheme.typography.titleMedium
@@ -122,7 +119,6 @@ fun AboutSoftwareDialog(
 
                 HorizontalDivider()
 
-                // 备案信息
                 Text(
                     text = stringResource(R.string.about_filing_info),
                     style = MaterialTheme.typography.titleMedium
@@ -136,11 +132,7 @@ fun AboutSoftwareDialog(
     }
 }
 
-/**
- * 一行「可选前缀 + 可点击链接」文本。
- *
- * 点击由 [LinkAnnotation.Url] 默认交给 LocalUriHandler 处理，无需额外的点击逻辑。
- */
+/** 一行「可选前缀 + 可点击链接」文本。 */
 @Composable
 private fun LinkedText(
     url: String,

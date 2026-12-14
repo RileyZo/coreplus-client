@@ -63,12 +63,11 @@ import java.time.LocalDate
  * - 表体：每个小节渲染一个占位卡片（灰色无课，有色有课）
  * - 午休/晚休提示：插入在时间间隙处
  *
- * 行几何（休息条位置、每行 y 偏移、跨行块高度）与列表布局共用
- * `ui/schedule/ScheduleRows.kt`，两种布局因此不可能长出两套对齐规则。
+ * 行几何（休息条位置、每行 y 偏移、跨行块高度）与列表布局共用同一份实现。
  *
  * @param grid 已算好时间与连课合并的表格数据
- * @param ruler 已展开好的时间轴小节（含错峰平移与标记）。时间轴与表体定位**共用这一份**，
- *   两者的行序因此不可能错位；开启「错峰时间」后第 2 大节的四个时刻已在这里延后
+ * @param ruler 已展开好的时间轴小节（含错峰平移与标记），时间轴与表体定位共用这一份；
+ *   开启「错峰时间」后第 2 大节的四个时刻已在这里延后
  * @param weekStartDate 所显示那一周的星期一，用于表头标注日期与高亮今天；null 时不标注
  * @param today 今天的日期，用于高亮当天所在的列
  * @param showWeekend 是否显示周六、周日两列；false 时只显示周一至周五
@@ -91,14 +90,13 @@ fun ScheduleTable(
     val days = remember(showWeekend) { Weekday.visible(showWeekend) }
     val verticalScrollState = rememberScrollState()
 
-    // 固定的午休和晚休位置：午休在2-2和3-1之间，晚休在4-2和5-1之间
+    // 固定的午休 / 晚休位置（见 [fixedBreaks]）
     val breakItems = remember(ruler) {
         fixedBreaks(ruler)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 表头区域：使用与表体相同的 Row 结构保证列对齐。
-        // 图片模式下整行（含左上角作息表按钮区）垫一条半透明 surface，小字才可读
+        // 表头与表体共用同一 Row 结构；图片模式下整行（含左上角按钮区）垫一条半透明 surface
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -106,7 +104,7 @@ fun ScheduleTable(
                 .padding(2.dp)
                 .scheduleBackgroundScrim(),
         ) {
-            // 行头区域（对应 TimeRuler 的宽度）：放置作息表切换文字
+            // 行头列宽与 TimeRuler 同为 RulerWidth，保证与表体对齐
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -124,7 +122,6 @@ fun ScheduleTable(
                 )
             }
 
-            // 列头：星期 + 日期
             Row(Modifier.weight(1f)) {
                 days.forEach { day ->
                     WeekdayHeaderCell(
@@ -137,26 +134,23 @@ fun ScheduleTable(
             }
         }
 
-        // 表格主体（可滚动）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(verticalScrollState)
         ) {
-            // 行头：小节号 + 时间
             TimeRuler(
                 sections = ruler,
                 breakItems = breakItems,
                 rowHeight = RowHeight,
                 breakHeight = BreakHeight,
-                // 图片模式下时间轴整列垫底：时刻文字直接压在图片上会不可读
+                // 图片模式下时间轴整列垫半透明底
                 modifier = Modifier
                     .width(RulerWidth)
                     .padding(2.dp)
                     .scheduleBackgroundScrim(),
             )
-            // 表格体：卡片式布局
             GridBody(
                 grid = grid,
                 days = days,
@@ -172,10 +166,9 @@ fun ScheduleTable(
 }
 
 /**
- * 单个星期表头单元格。
- *
- * 有日期时在星期下面标出几号，并高亮今天；今天用主色加粗，周末用弱化色。
- * 宽度由调用方通过 `Modifier.weight(1f)` 给定，保证与下面的网格列严格等宽。
+ * 单个星期表头单元格：有日期时在星期下面标出几号。
+ * 今天用主色加粗，周末用弱化色，其余用 onSurface。
+ * 宽度由调用方的 `Modifier.weight(1f)` 给定，与下面的网格列等宽。
  */
 @Composable
 private fun WeekdayHeaderCell(
@@ -204,7 +197,7 @@ private fun WeekdayHeaderCell(
             color = color,
             maxLines = 1,
         )
-        // 只显示「几号」：窄屏下列宽有限，完整日期放不下
+        // 日期只标「几号」
         date?.let {
             Text(
                 text = it.dayOfMonth.toString(),
@@ -230,12 +223,10 @@ private sealed interface RulerItem {
 }
 
 /**
- * 左侧时间轴。
- *
- * 显示每个小节的编号和起止时间，以及在休息位置显示午休/晚休提示。
+ * 左侧时间轴：每个小节的编号和起止时间，休息位置显示午休 / 晚休提示。
  *
  * [RulerSection.staggered] 为 true 的行（开启「错峰时间」后的 2-1 / 2-2）连编号带时刻
- * 整体改用提醒色，让「这几行是错峰时间」成组可读。
+ * 整体改用提醒色。
  */
 @Composable
 private fun TimeRuler(
@@ -252,7 +243,7 @@ private fun TimeRuler(
     val labelStyle = MaterialTheme.typography.labelSmall
     val breakStyle = MaterialTheme.typography.labelSmall
 
-    // 每个小节在纵轴上的起始位置（已把前面的休息条高度累加进去）
+    // 每个小节在纵轴上的起始位置（已累加前方休息条高度）
     val density = LocalDensity.current
     val breakIndices = remember(breakItems) { breakIndicesOf(breakItems) }
     val sectionYPositions = remember(sections, breakIndices, rowHeight, breakHeight) {
@@ -265,7 +256,7 @@ private fun TimeRuler(
         modifier = modifier,
         content = {
             sections.forEachIndexed { index, section ->
-                // 错峰行：时刻都换成提醒色；null 表示用各自的默认色
+                // 错峰行改用提醒色；null 表示各自的默认色
                 val staggeredTint = if (section.staggered) alert else null
                 Column(
                     modifier = Modifier.layoutId(RulerItem.SectionLabel(index)),
@@ -334,11 +325,9 @@ private fun TimeRuler(
 }
 
 /**
- * 表格主体。
- *
- * 渲染策略：
+ * 表格主体，渲染规则：
  * - 课程起始小节：渲染一个跨多行的大卡片（高度 = span × 行高），无接缝
- * - 被课程覆盖的后续小节：不渲染（被起始卡片覆盖）
+ * - 被课程覆盖的后续小节：不渲染（由起始卡片覆盖）
  * - 无课的小节：渲染灰色占位卡片
  */
 @Composable
@@ -360,33 +349,28 @@ private fun GridBody(
         }
     }
 
-    // 预计算每个 (dayIndex, sectionIndex) 的渲染信息
     val renderInfo = remember(grid, days, sections, breakIndices) {
-        // courseStarts: (dayIndex, sectionIndex) -> CourseBlock，表示该位置是课程起始点
         val courseStarts = mutableMapOf<Pair<Int, Int>, CourseBlock>()
-        // coveredSections: 被课程覆盖的 (dayIndex, sectionIndex) 集合
         val coveredSections = mutableSetOf<Pair<Int, Int>>()
 
         days.forEachIndexed { dayIndex, day ->
             sections.forEachIndexed { sectionIndex, _ ->
                 val block = findCourseBlock(grid, day, sectionIndex, sections) ?: return@forEachIndexed
 
-                // 找到该课程块起始小节在 sections 列表中的索引
                 val startSectionIndex = findBigSectionStartIndex(
                     sections,
                     block.startBigSection,
                 )
                 if (startSectionIndex < 0) return@forEachIndexed
 
-                // 只在起始位置处理，避免非起始小节重复标记导致覆盖范围超出课程实际跨度
+                // 覆盖区间只在起始小节一次性标记
                 if (sectionIndex != startSectionIndex) return@forEachIndexed
 
-                // 计算小节跨度：每个大节有 2 个小节
+                // block.span 以大小节计，换算成小节行数需乘以 SECTIONS_PER_BIG_SECTION
                 val smallSectionSpan = block.span * SECTIONS_PER_BIG_SECTION
 
                 courseStarts[dayIndex to sectionIndex] = block
 
-                // 标记所有被覆盖的小节
                 for (i in 0 until smallSectionSpan) {
                     coveredSections.add(dayIndex to (sectionIndex + i))
                 }
@@ -405,7 +389,6 @@ private fun GridBody(
 
                     when {
                         key in renderInfo.courseStarts -> {
-                            // 课程起始位置：渲染完整课程卡片
                             val block = renderInfo.courseStarts[key]!!
                             val smallSectionSpan = block.span * SECTIONS_PER_BIG_SECTION
                             CourseBlockCell(
@@ -417,19 +400,18 @@ private fun GridBody(
                             )
                         }
                         key !in renderInfo.coveredSections -> {
-                            // 未被课程覆盖：渲染灰色占位卡片
                             EmptySlotCard(
                                 modifier = Modifier.layoutId(
                                     Placement(dayIndex, sectionIndex, 1),
                                 ),
                             )
                         }
-                        // 被课程覆盖但非起始位置：不渲染（由起始卡片覆盖）
+                        // 被起始卡片覆盖的小节：不渲染
                     }
                 }
             }
 
-            // 休息项：单个横着的大卡片，跨越所有列
+            // 休息条：一张跨越所有列的卡片
             breakItems.forEach { breakItem ->
                 BreakCard(
                     label = breakItem.label,
@@ -499,11 +481,9 @@ private data class RenderInfo(
 )
 
 /**
- * 查找指定大节的首个小节在 sections 列表中的索引。
+ * 查找大节 [bigSectionIndex] 首小节在 [sections] 中的下标；课程恒从大节的第 1 个小节开始。
  *
- * 课程总是从大节的第 1 个小节开始，因此固定查找 sectionIndex == 1。
- *
- * @return 索引，未找到返回 -1
+ * @return 未找到返回 -1
  */
 private fun findBigSectionStartIndex(
     sections: List<RulerSection>,
@@ -515,13 +495,9 @@ private fun findBigSectionStartIndex(
 }
 
 /**
- * 查找指定位置的课程块。
+ * 返回覆盖第 [sectionIndex] 小节（[sections] 的下标、非大节号）且属于 [day] 的课程块。
  *
- * @param grid 表格数据
- * @param day 星期几
- * @param sectionIndex 小节索引（在所有小节列表中的索引）
- * @param sections 所有小节列表
- * @return 课程块，如果该位置没有课程则返回 null
+ * @return 该位置无课程时返回 null
  */
 private fun findCourseBlock(
     grid: ScheduleGrid,
@@ -540,14 +516,12 @@ private fun findCourseBlock(
     return null
 }
 
-/**
- * 空的小节占位卡片（无课时显示灰色）。
- */
+/** 空的小节占位卡片（无课时显示灰色）。 */
 @Composable
 private fun EmptySlotCard(
     modifier: Modifier = Modifier,
 ) {
-    // 图片模式下更透：空格面积最大、无文字，是透出背景图的主窗口；纯色模式保持原值
+    // 图片模式下用 EmptySlotImageAlpha，纯色模式 0.5f
     val alpha = if (LocalImageBackgroundActive.current) EmptySlotImageAlpha else 0.5f
     Box(
         modifier = modifier
@@ -557,17 +531,13 @@ private fun EmptySlotCard(
     )
 }
 
-/**
- * 休息项卡片（午休/晚休）。
- *
- * 横着的大卡片，跨越所有列，显示休息提示文字。
- */
+/** 休息项卡片（午休 / 晚休）：跨越所有列，文字居中。 */
 @Composable
 private fun BreakCard(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    // 图片模式下中等透明：有文字但字少；纯色模式保持原值
+    // 图片模式下用 BreakImageAlpha，纯色模式 0.7f
     val alpha = if (LocalImageBackgroundActive.current) BreakImageAlpha else 0.7f
     Box(
         modifier = modifier
@@ -584,7 +554,7 @@ private fun BreakCard(
     }
 }
 
-/** 块与相邻块之间的外边距，留出网格线的视觉空隙。 */
+/** 块与相邻块之间的外边距。 */
 private val CellPadding = 1.5.dp
 
 /** 圆角半径。 */
@@ -596,11 +566,5 @@ private val RowHeight = 72.dp
 /** 休息项的高度。 */
 private val BreakHeight = 16.dp
 
-/**
- * 左侧时间轴的宽度，需能容纳 "08:00" 这样的时刻文本。
- * 刻意压到最小，把宽度让给课程列。
- */
+/** 左侧时间轴的宽度，需能容纳 "08:00" 这样的时刻文本。 */
 private val RulerWidth = 44.dp
-
-/** 滚动内容的上下留白，避免首尾时间线上的文字被裁切。 */
-private val RulerVerticalPadding = 10.dp

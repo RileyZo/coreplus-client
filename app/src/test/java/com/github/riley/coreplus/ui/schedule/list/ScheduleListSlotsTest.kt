@@ -15,9 +15,6 @@ import org.junit.Test
 /**
  * [daySlots] 的单元测试：列表布局把课程块映射到「小节行区间」的规则。
  *
- * 行下标直接决定卡片画在哪里、跨多高，算错一格就会让卡片与左侧节次轴错开，
- * 因此这里单独钉住，不依赖 Compose 渲染。
- *
  * 作息表用夏季默认值（5 个大节 × 2 小节 = 10 行），午休在第 3 行之后、晚休在第 7 行之后。
  */
 class ScheduleListSlotsTest {
@@ -99,7 +96,6 @@ class ScheduleListSlotsTest {
 
     @Test
     fun `block whose big section is missing from the time table should be dropped`() {
-        // 作息表被改成只剩 3 个大节时，第 5 大节的课画不出来：丢掉比按最后一行硬画更好
         val shrunk = TimeTableDefaults.summer.copy(bigSections = summer.bigSections.take(3))
         val block = CourseBlock(
             course = course(Weekday.MONDAY, 5),

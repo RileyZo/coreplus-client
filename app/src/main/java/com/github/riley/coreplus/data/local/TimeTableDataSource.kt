@@ -18,16 +18,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 两套作息时间表（夏季 / 冬季）的本地 JSON 数据源。
+ * 两套作息时间表（夏季 / 冬季）的本地 JSON 数据源，文件名 `timetable_<season小写>.json`。
  *
- * 技术设计文档 §2.3：结构固定、始终只有两套，用户只能修改小节起止时间；内置默认值，提供「恢复默认」。
+ * 结构固定、始终只有两套，用户只能修改小节起止时间；内置默认值见 [TimeTableDefaults]。
  *
- * 设计取舍：
- * - **读取时不写盘**。文件缺失或损坏时直接返回 [TimeTableDefaults] 中的内置值，
- *   不在冷启动路径上产生写入。只有用户真正修改过、或点了「恢复默认」，才会落盘。
- * - **损坏即回退默认值**，并把坏文件挪到 `.corrupt` 供排查。作息表丢失只是时间显示不准，
- *   不值得让用户看到错误。
- * - 写入用 [AtomicFileWriter] 保证原子性，用 [mutex] 串行化并发写。
+ * - **读取不写盘**：仅在用户修改或「恢复默认」时落盘。
+ * - **损坏降级**：回退内置默认值，坏文件挪到 `.corrupt`，不报错。
+ * - **写入**：[AtomicFileWriter] 原子写，[mutex] 串行化并发写。
  */
 @Singleton
 class TimeTableDataSource @Inject constructor(
@@ -85,7 +82,7 @@ class TimeTableDataSource @Inject constructor(
             return TimeTableDefaults.of(season)
         }
 
-        // 文件内容与季节不符（例如手动改坏了文件名），或大节为空，都视为不可用
+        // 季节不匹配或大节为空：视为不可用，回退默认值
         if (parsed.season != season || parsed.bigSections.isEmpty()) {
             Log.w(TAG, "${season}作息表内容不匹配，回退默认值")
             return TimeTableDefaults.of(season)

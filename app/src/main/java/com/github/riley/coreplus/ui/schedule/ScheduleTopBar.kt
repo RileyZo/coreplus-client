@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,15 +49,8 @@ import com.github.riley.coreplus.domain.model.ScheduleLayout
 import com.github.riley.coreplus.ui.common.display
 
 /**
- * 课表页顶部区域：标题栏 + 回退提示条。
- *
- * 技术设计文档 §6.4 要求「作息表切换入口放在顶部」，因此结构中仍保留作息表入口：
- * - [TopAppBar]：标题（含可点开查看所有周次的 [TextButton]）、当前作息表季节（点开即编辑）、溢出菜单
- * - 第二行（按需）：未缓存周的回退提示
- *
- * 溢出菜单最后一项是「更多设置」，点开 [MoreSettingsDialog]：显示周末、显示模式与记住账号密码都在那里，
- * 不再占菜单位置。周次切换（上一周 / 下一周）通过课表主体上的左右滑动手势完成，
- * 不在此处显示箭头按钮。
+ * 课表页顶部栏：标题（含打开周次选择对话框的 [TextButton]）与溢出菜单。
+ * 显示周末、显示模式与记住账号密码在 [MoreSettingsDialog] 内；此处不提供周次切换按钮。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -73,8 +65,7 @@ fun ScheduleTopBar(
     onClearRememberedLogin: () -> Unit,
     onSelectSolidBackground: () -> Unit,
     onBackgroundImagePicked: (Uri) -> Unit,
-    // 「更多设置」的可见性提升到 ScheduleScreen：浓度调节面板确认后要重新打开它，
-    // 而面板画在课表主体上方，两者的互斥切换由同一处状态持有
+    // 可见性由调用方持有，与背景浓度调节面板互斥切换
     moreSettingsVisible: Boolean,
     onOpenMoreSettings: () -> Unit,
     onDismissMoreSettings: () -> Unit,
@@ -127,7 +118,7 @@ fun ScheduleTopBar(
                     )
                     HorizontalDivider()
 
-                    // 布局切换（§6.1）：两种布局共用同一份 UiState，只换主区的渲染分支
+                    // 布局切换
                     ScheduleLayout.entries.forEach { layout ->
                         DropdownMenuItem(
                             text = { Text(
@@ -163,8 +154,7 @@ fun ScheduleTopBar(
                     }
                     HorizontalDivider()
 
-                    // 错峰时间：只改左侧时间轴的显示（第 2 大节延后 15 分钟 + 提醒色），
-                    // 课程块上的「错峰下课」标签与本开关无关（技术设计文档 §6.7）
+                    // 错峰时间
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.schedule_staggered_times)) },
                         leadingIcon = {
@@ -177,7 +167,7 @@ fun ScheduleTopBar(
                         onClick = onToggleStaggeredTimes,
                     )
 
-                    // 成绩：展示持久化缓存的全部学期成绩，刷新走登录 / 确认流程
+                    // 成绩
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.schedule_grades)) },
@@ -228,7 +218,7 @@ fun ScheduleTopBar(
                         }
                     )
 
-                    // 开发期后门：后端未就绪时用它验证表格渲染。release 构建不出现
+                    // 开发期示例数据入口，release 构建不显示
                     if (showSampleEntry) {
                         HorizontalDivider()
                         DropdownMenuItem(
@@ -245,7 +235,6 @@ fun ScheduleTopBar(
 
     }
 
-    // 「更多设置」对话框
     if (moreSettingsVisible) {
         MoreSettingsDialog(
             showWeekend = state.showWeekend,
@@ -253,7 +242,6 @@ fun ScheduleTopBar(
             rememberLogin = state.rememberLogin,
             onToggleRememberLogin = onToggleRememberLogin,
             onClearRememberedLogin = onClearRememberedLogin,
-            // 课表背景与 showWeekend 同一路径：值读自共享 UiState，回调透传给 ViewModel
             backgroundMode = state.backgroundMode,
             onSelectSolidBackground = onSelectSolidBackground,
             onBackgroundImagePicked = onBackgroundImagePicked,
@@ -268,7 +256,6 @@ fun ScheduleTopBar(
         )
     }
 
-    // 周次选择对话框
     if (weekDialogVisible) {
         WeekSelectionDialog(
             state = state,
@@ -286,13 +273,8 @@ fun ScheduleTopBar(
 }
 
 /**
- * 周次选择对话框。
- *
- * 垂直布局，从上到下依次为：
- * - 标题栏：「选择周次」+ 关闭按钮
- * - 「今天是第 X 周」提示（如能确定）
- * - 周次选择列表：以 [FlowRow] 列出所有周次，每项显示「第 * 周」
- * - 首周开始日期栏：显示当前学期起始日及推断/手动标记，点击可打开选择面板
+ * 周次选择对话框。自上而下：标题栏、「今天是第 X 周」提示、[FlowRow] 周次列表（范围 `1..weekUpperBound`，
+ * 选中项主色、本周项 primaryContainer）、首周开始日期栏（仅当 [ScheduleUiState.termStartDate] 非 null 时显示，点击打开选择面板）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

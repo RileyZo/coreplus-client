@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 
 /**
- * 作息时间表仓库。
+ * 作息时间表仓库。**须作为单例注入**。
  *
- * 技术设计文档 §2.3：结构固定，始终只有夏季、冬季两套，用户只能修改内部小节的起止时间。
- * §7：本仓库做成单例注入，且**当前选择的季节需持久化存储，重启后恢复**。
+ * 结构固定，始终只有夏季、冬季两套，用户只能修改小节起止时间。
+ * 当前选中的季节持久化存储，重启后恢复。
  */
 interface TimeTableRepository {
 
@@ -19,7 +19,7 @@ interface TimeTableRepository {
     /** 两套作息表的当前内容（可能已被用户修改）。 */
     val timeTables: Flow<Map<TimeTableSeason, TimeTable>>
 
-    /** 切换作息表。立即持久化，UI 会随之重算所有课程时间。 */
+    /** 切换作息表。立即持久化。 */
     suspend fun select(season: TimeTableSeason)
 
     /**
@@ -36,10 +36,10 @@ interface TimeTableRepository {
     ): Boolean
 
     /**
-     * 恢复指定季节的内置默认值（技术设计文档 §2.3），
-     * 即重写为 [com.github.riley.coreplus.domain.model.TimeTableDefaults] 中的定义。
+     * 恢复指定季节的内置默认值，即重写为
+     * [com.github.riley.coreplus.domain.model.TimeTableDefaults] 中的定义。
      *
-     * @return 是否写入成功。磁盘写入失败时返回 false，内存中的值也不会改变
+     * @return 是否写入成功。磁盘写入失败时返回 false，内存中的值也不变
      */
     suspend fun restoreDefaults(season: TimeTableSeason): Boolean
 }

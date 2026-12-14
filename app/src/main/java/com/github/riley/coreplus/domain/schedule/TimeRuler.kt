@@ -4,10 +4,9 @@ import com.github.riley.coreplus.domain.model.TimeTable
 import java.time.LocalTime
 
 /**
- * 左侧时间轴上**一个小节**的显示信息。
+ * 左侧时间轴上**一个小节**的显示信息，由 [TimeRulerBuilder] 从当前作息表展开。
  *
- * 由 [TimeRulerBuilder] 从当前作息表展开，同时供时间轴与表体定位使用——
- * 两者的行序必须严格一致，共用一份列表比各算一遍更不容易错位。
+ * 时间轴与表体定位共用同一份列表，行序严格一致。
  *
  * @property bigSectionIndex 所属大节序号，从 1 开始
  * @property sectionIndex 小节在大节内的序号，从 1 开始
@@ -27,10 +26,10 @@ data class RulerSection(
 }
 
 /**
- * 把作息表展开成时间轴小节列表。
+ * 把作息表展开成时间轴小节列表。无状态纯函数。
  *
- * 无状态纯函数，不依赖 Android。展开本身与错峰无关；只有 `staggeredTimes` 为 true 时
- * 才额外套用 [StaggeredDismissal.shiftedTimeTable]，并给受影响的大节打上 [RulerSection.staggered]。
+ * 展开本身与错峰无关；只有 `staggeredTimes` 为 true 时才套用
+ * [StaggeredDismissal.shiftedTimeTable]，并给受影响的大节打上 [RulerSection.staggered]。
  */
 object TimeRulerBuilder {
 

@@ -4,11 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * [ScheduleBackground.fromName] 的容错解析测试。
- *
- * 持久化的是枚举名字符串，偏好文件可能被旧版本写入或意外损坏：
- * 解析不出时必须回退到 [ScheduleBackground.SOLID]（与 ThemeMode 同一套口径），
- * 而不是抛异常让应用起不来。
+ * [ScheduleBackground.fromName] 契约：持久化值为枚举名；解析不出时回退 [ScheduleBackground.SOLID]。
  */
 class ScheduleBackgroundTest {
 

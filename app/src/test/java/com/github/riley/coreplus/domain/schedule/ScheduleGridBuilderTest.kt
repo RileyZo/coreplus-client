@@ -1,6 +1,5 @@
 package com.github.riley.coreplus.domain.schedule
 
-import com.github.riley.coreplus.domain.model.BigSection
 import com.github.riley.coreplus.domain.model.Course
 import com.github.riley.coreplus.domain.model.TimeTable
 import com.github.riley.coreplus.domain.model.TimeTableDefaults
@@ -13,18 +12,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [ScheduleGridBuilder.build] 的单元测试。
- *
- * 聚焦于连课合并算法与异常输入的处理，不依赖任何 Android 组件。
- *
- * 所有测试用例共享夏季默认作息表（5 个大节、每大节 2 小节），以贴近真实使用场景。
+ * [ScheduleGridBuilder.build] 契约：连课合并与异常输入处理。
+ * 统一使用夏季默认作息表（5 个大节、每大节 2 小节）。
  */
 class ScheduleGridBuilderTest {
 
     /** 夏季默认作息表：5 个大节、每节 2 小节。 */
     private val summer = TimeTableDefaults.summer
 
-    /** 构造一条 Course 的快捷方法，默认所有三元组相同以便测试合并逻辑。 */
+    /** 构造 Course；默认三元组（课程名 / 教师 / 教室）完全相同。 */
     private fun course(
         weekday: Weekday,
         bigSection: Int,
@@ -47,7 +43,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should merge two consecutive big sections of same course into one block with span 2`() {
-        // 周一第 1、2 大节为同一门课 → 合并成一个 span=2 的块
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -58,26 +53,22 @@ class ScheduleGridBuilderTest {
 
         val grid = ScheduleGridBuilder.build(week, summer)
 
-        // 只有一个块（合并后），span=2
         assertEquals("应只有一个合并块", 1, grid.blocks.size)
         val block = grid.blocks[0]
         assertEquals(1, block.startBigSection)
         assertEquals(2, block.span)
-        // 起止时间：起始大节首小节开始 → 末尾大节末小节结束
         assertEquals(summer.bigSection(1)!!.startTime, block.startTime)
         assertEquals(summer.bigSection(2)!!.endTime, block.endTime)
-        // 小节编号：4 个（每大节 2 小节 × 2 大节）
+        // 4 = 每大节 2 小节 × 2 大节。
         assertEquals(4, block.sectionLabels.size)
         assertEquals("1-1", block.sectionLabels[0])
         assertEquals("2-2", block.sectionLabels[3])
-        // 该块应出现在 grid 中
         assertFalse("grid 不应为空", grid.isEmpty)
     }
 
     @Test
     fun `should NOT merge adjacent sections whose group labels differ`() {
-        // 同一门课的讲评课与分组实验课名字/教师/教室全同，只有分组不同：
-        // 它们是两个独立时段，必须保持为两个块
+        // 三元组全同，仅分组不同。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -111,7 +102,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should merge four consecutive big sections into one block with span 4`() {
-        // 周二第 1、2、3、4 大节为同一门课（四小节连课）→ 合并成一个 span=4 的块
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -130,13 +120,12 @@ class ScheduleGridBuilderTest {
         assertEquals(4, block.span)
         assertEquals(summer.bigSection(1)!!.startTime, block.startTime)
         assertEquals(summer.bigSection(4)!!.endTime, block.endTime)
-        // 4 大节 × 2 小节 = 8 个小节标签
+        // 8 = 4 大节 × 每大节 2 小节。
         assertEquals(8, block.sectionLabels.size)
     }
 
     @Test
     fun `should not merge when teacher is different`() {
-        // 同一天相邻大节、同课程名、同教室，但教师不同 → 不合并
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -153,7 +142,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should not merge when location is different`() {
-        // 同一天相邻大节、同课程名、同教师，但教室不同 → 不合并
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -186,7 +174,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should not merge non-consecutive big sections`() {
-        // 周一第 1 大节和第 3 大节为同一门课，但中间隔了第 2 大节（空或不同课）→ 不合并
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -203,7 +190,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should not merge across different weekdays`() {
-        // 周一第 5 大节和周二第 1 大节为同一门课 → 不合并（跨天不合并）
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -220,7 +206,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should return empty blocks but keep rows when week is null`() {
-        // week 为 null → blocks 为空、rows 仍等于作息表大节数
         val grid = ScheduleGridBuilder.build(week = null, timeTable = summer)
 
         assertTrue("week 为 null 时 blocks 应为空", grid.blocks.isEmpty())
@@ -244,12 +229,12 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should ignore courses whose bigSection exceeds timetable range`() {
-        // 夏季作息表只有 5 个大节，第 6 大节的课程应被忽略
+        // 夏季作息表只有 5 个大节。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
                 course(Weekday.MONDAY, 1),
-                course(Weekday.MONDAY, 6, id = "c-beyond-range"),  // 超出范围
+                course(Weekday.MONDAY, 6, id = "c-beyond-range"),
             ),
         )
 
@@ -261,10 +246,7 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should deduplicate when same weekday and bigSection appear multiple times`() {
-        // 同一 (weekday, bigSection) 出现两条记录 → 只保留一条
-        // 注意：Kotlin 的 associateBy 对重复键保留最后一条。
-        // 契约声明「同一格子只应有一条记录」，后端不应下发重复记录，
-        // 因此此处仅验证去重行为，不强制要求保留第几条。
+        // 后端不应下发重复记录；此处只验证去重，不指定保留哪一条。
         val first = course(Weekday.MONDAY, 1, name = "第一门课", id = "first")
         val duplicate = course(Weekday.MONDAY, 1, name = "重复课", id = "duplicate")
         val week = WeeklySchedule(
@@ -279,7 +261,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should return empty grid when timetable has no big sections`() {
-        // 空作息表（没有大节）→ rows 和 blocks 都为空
         val emptyTimeTable = TimeTable(
             season = TimeTableSeason.SUMMER,
             bigSections = emptyList(),
@@ -297,7 +278,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should correctly compute sectionLabels for span 2 block`() {
-        // 合并块的 sectionLabels 应包含所有小节编号
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -315,8 +295,6 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should correctly compute time range for merged block`() {
-        // 合并块的 startTime 应等于起始大节首小节的 startTime，
-        // endTime 应等于末尾大节末小节的 endTime
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -340,7 +318,7 @@ class ScheduleGridBuilderTest {
         )
     }
 
-    // region 错峰下课判定（技术设计文档 §6.7）
+    // region 错峰下课判定
 
     @Test
     fun `should mark staggeredDismissal for a big section 2 course in a listed building`() {
@@ -373,7 +351,7 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should NOT mark staggeredDismissal for big sections other than 2`() {
-        // 判定只看单条记录自己的大节号：同一栋名单内楼里的其他大节不算错峰下课
+        // 判定只看单条记录自己的大节号。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -394,7 +372,7 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should mark staggeredDismissal on a merged 1+2 block because it covers big section 2`() {
-        // 连课合并只是视觉效果：块里那条第 2 大节的记录仍然命中错峰规则
+        // 合并只是视觉效果，块内第 2 大节的记录仍命中规则。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -412,7 +390,7 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should mark staggeredDismissal on a merged 2+3 block since merging is visual only`() {
-        // 跨午休的 2+3 连堂同样带标签：错峰判定永远按单条课程记录做，不对合并结果特判
+        // 错峰判定按单条课程记录做，不对合并结果特判。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(
@@ -432,7 +410,7 @@ class ScheduleGridBuilderTest {
 
     @Test
     fun `should NOT mark staggeredDismissal when a merged block starts after big section 2`() {
-        // 3+4 连堂全在名单内楼栋，但不覆盖第 2 大节 → 不打标签
+        // 3+4 连堂不覆盖第 2 大节。
         val week = WeeklySchedule(
             weekNumber = 1,
             courses = listOf(

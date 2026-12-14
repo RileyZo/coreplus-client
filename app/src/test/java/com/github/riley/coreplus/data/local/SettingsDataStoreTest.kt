@@ -16,15 +16,9 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * [SettingsDataStore] 中课表背景两个新键的单元测试。
+ * [SettingsDataStore] 课表背景键的行为规格：默认值（纯色 / 浓度 0.6）、写后读往返、浓度越界裁剪。
  *
- * 覆盖：默认值（纯色 / 浓度 0.6）、写后读往返、浓度越界裁剪。
- * 项目此前没有 DataStore 测试，这里补上可复用的隔离手法：
- *
- * `preferencesDataStore` 委托是**进程级单例**（每个文件只允许一个 DataStore 实例），
- * 而 Robolectric 的多个测试方法跑在同一个 JVM 里。因此每个测试前
- * 1) 反射清掉委托缓存的实例；2) 用独立临时目录包装 Context——
- * 两步一起做，每个方法拿到的都是指向全新文件的 DataStore，互不串数据。
+ * preferencesDataStore 委托是进程级单例；每个测试前须清掉委托缓存并用独立临时目录包装 Context。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -37,7 +31,7 @@ class SettingsDataStoreTest {
         resetDataStoreSingleton()
         val base = ApplicationProvider.getApplicationContext<Context>()
         val dir = Files.createTempDirectory("settings-datastore-test").toFile()
-        // 委托经 applicationContext.filesDir 定位文件；两者都指到本测试专属的临时目录
+        // 委托经 applicationContext.filesDir 定位文件
         val isolated = object : ContextWrapper(base) {
             override fun getFilesDir(): File = dir
             override fun getApplicationContext(): Context = this
@@ -45,14 +39,9 @@ class SettingsDataStoreTest {
         dataStore = SettingsDataStore(isolated)
     }
 
-    /**
-     * 清掉顶层委托缓存的 DataStore 实例。
-     *
-     * 只能反射：委托类型与实例字段都是 androidx.datastore 的内部实现，没有公开的重置入口。
-     * 这是测试代码专用的隔离手段，产品代码不受影响。
-     */
+    /** 反射清掉顶层委托缓存的 DataStore 实例。 */
     private fun resetDataStoreSingleton() {
-        // 委托属性的后备字段带 `$delegate` 后缀（Kotlin 编译约定），存的是委托对象本身
+        // 委托属性的后备字段名带 `$delegate` 后缀（Kotlin 编译约定）
         val delegateField = Class.forName("com.github.riley.coreplus.data.local.SettingsDataStoreKt")
             .getDeclaredField("settingsDataStore\$delegate")
         delegateField.isAccessible = true

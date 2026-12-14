@@ -7,10 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [Grades] 领域模型的单元测试：空响应守卫与缓存序列化形状。
- *
- * 缓存形状稳定性很重要：`grades_cache.json` 直接序列化本类，
- * 字段默认值挪动会让老缓存读不出来（损坏降级会把它当无缓存丢掉）。
+ * [Grades] 领域模型：空响应守卫与缓存序列化形状。
+ * `grades_cache.json` 直接序列化本类，字段默认值即缓存契约。
  */
 class GradesTest {
 
@@ -78,7 +76,7 @@ class GradesTest {
 
     @Test
     fun `cache written before a future field existed still decodes`() {
-        // 模拟老缓存：去掉一个带默认值的键，靠默认值而不是 ignoreUnknownKeys 兼容
+        // 缺带默认值的键时按默认值兼容（非 ignoreUnknownKeys 作用）。
         val legacy = json.encodeToString(Grades.serializer(), sample())
             .replace("\"electiveCategory\":\"\",", "")
 

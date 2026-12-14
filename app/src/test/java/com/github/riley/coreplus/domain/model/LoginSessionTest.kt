@@ -6,13 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [LoginSession] 的过期与冷却换算测试。
- *
- * 这个类是整套「确认窗口倒计时」的地基：后端下发的是**相对秒数**，
- * 而客户端存储与展示需要**绝对截止时刻**（否则重启后倒计时会从过期的预算值重新开始）。
- * 换算只在这里发生一次，因此每个边界都要钉住。
- *
- * 全部是纯 JVM 断言：领域模型不碰 Android，`nowMillis` 一律显式传入。
+ * [LoginSession] 的过期与冷却换算契约：后端下发相对秒数，模型存绝对截止时刻，换算只发生一次。
+ * 纯 JVM 断言：`nowMillis` 一律显式传入。
  */
 class LoginSessionTest {
 
@@ -39,7 +34,7 @@ class LoginSessionTest {
 
     @Test
     fun `session is expired at and after the expiry instant`() {
-        // 恰好等于过期时刻算已过期：不给宽限，否则会把一个必然 401 的 token 交给请求层
+        // 恰好等于过期时刻即算已过期，无宽限。
         assertTrue(session().isExpired(now + 3_600_000L))
         assertTrue(session().isExpired(now + 3_600_001L))
     }
@@ -64,7 +59,7 @@ class LoginSessionTest {
 
     @Test
     fun `remaining seconds are rounded up so the button never claims zero too early`() {
-        // 剩 1 毫秒：向下取整会得到 0（按钮看起来能点，实际会被 429 打回）
+        // 向上取整：1ms → 1，60.5s → 61。
         val almostDone = session(scheduleCooldownEndsAt = now + 1L)
         assertEquals(1, almostDone.cooldownRemainingSeconds(FetchTarget.SCHEDULE, now))
 
@@ -84,7 +79,7 @@ class LoginSessionTest {
 
         assertEquals(60, mixed.cooldownRemainingSeconds(FetchTarget.SCHEDULE, now))
         assertEquals(5, mixed.cooldownRemainingSeconds(FetchTarget.GRADES, now))
-        // 契约明确：刚拉过课表不会把成绩锁在冷却里
+        // 两路冷却互不影响。
         assertTrue(mixed.isCoolingDown(FetchTarget.GRADES, now + 4_000L))
         assertFalse(mixed.isCoolingDown(FetchTarget.GRADES, now + 5_000L))
     }
@@ -152,7 +147,7 @@ class LoginSessionTest {
 
         assertFalse(text.contains("super-secret-token"))
         assertTrue(text.contains("***"))
-        // 姓名与学号刻意保留：它们不是秘密，而且排查问题时需要
+        // toString 只遮蔽 token。
         assertTrue(text.contains("张三"))
         assertTrue(text.contains("20230001"))
     }

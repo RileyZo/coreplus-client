@@ -6,15 +6,9 @@ import kotlinx.serialization.Serializable
 import java.time.OffsetDateTime
 
 /**
- * 公共课表缓存池两个端点的响应 DTO（`public-schedule-pool.md` §3）。
+ * 公共课表缓存池两个端点的响应 DTO。
  *
- * 与 `ScheduleDto.kt` 同样的防御风格：非关键字段给默认值，某个字段脏了
- * 只丢那一条摘要，不让整个列表解析失败。
- *
- * 刻意**不收录** `collegeCode` / `majorCode` / `classCode` 三个数字码：
- * 它们只服务于服务端排序，排序已在返回顺序里体现，客户端拿着没用。
- * `storedAt` 在 DTO 层保持字符串（kotlinx.serialization 不内置 `java.time` 序列化器），
- * 映射到领域模型时才解析，失败置 null 而不是丢条目——时间戳只影响「更新于」文案。
+ * `storedAt` 在 DTO 层保持字符串，映射到领域模型时才解析，失败置 null 而不丢条目。
  */
 
 /** `GET /schedule/pool` 的响应。 */
@@ -43,9 +37,7 @@ data class PoolItemDto(
 /**
  * `GET /schedule/pool/{key}` 的响应。
  *
- * [schedule] 与 `GET /schedule` 的 200 响应体结构完全一致，直接复用
- * [ScheduleResponseDto] 与其 [toSchedule]：文本清洗、补周、排序、去重
- * 三条来源走同一份实现，渲染逻辑零改动。
+ * [schedule] 与 `GET /schedule` 的 200 响应体结构完全一致，复用 [ScheduleResponseDto] 及其 [toSchedule]。
  */
 @Serializable
 data class PoolEntryResponseDto(

@@ -24,19 +24,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
- * [CredentialVaultImpl] 的单元测试。
- *
- * Robolectric **不实现 AndroidKeyStore**，因此这里注入 [SoftwareKeyProvider]（普通 JCE 密钥）。
- * 被测逻辑是「JSON 载荷 → AES/GCM → Base64 → 原子写 → 反向读回」这条完整链路，
- * 与密钥究竟来自哪里无关；密钥来源的正确性（不可导出、锁屏不可用）属于
- * [AndroidKeystoreKeyProvider]，只能在真机上验证。
- *
- * 覆盖：
- * - 保存后读回相等，且磁盘上搜不到明文
- * - 篡改密文 → 读回 null **且文件被删**（GCM 认证标签挡住改动）
- * - 密钥暂时不可用（[UnrecoverableKeyException]）→ 读回 null 但**保留文件**
- * - 格式前缀不认识 / 非法 Base64 → 遗忘
- * - [CredentialVault.clear] 的 true/false 语义（UI 用它区分「已清除」与「本来就没存」）
+ * [CredentialVaultImpl] 契约（JSON 载荷 → AES/GCM → Base64 → 原子写 → 读回）：
+ * - 保存后读回相等，磁盘上搜不到明文
+ * - 篡改密文 → 读回 null 且文件被删
+ * - 密钥暂时不可用（[UnrecoverableKeyException]）→ 读回 null 但保留文件
+ * - 格式前缀不认识 / 非法 Base64 → 视同无凭据
+ * - [CredentialVault.clear] 仅在确实删掉内容时返回 true
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -108,7 +101,7 @@ class CredentialVaultImplTest {
     fun `tampered ciphertext should fail to load and be discarded`() = runTest {
         vault.save("20230001", "P@ssw0rd!")
 
-        // 只改 IV 的首字符：仍是合法 Base64，但 GCM 认证标签必然对不上
+        // 只改 IV 首字符：仍为合法 Base64，GCM 校验必失败
         val original = file.readText(Charsets.UTF_8)
         val tampered = original.replaceRange(3, 4, if (original[3] == 'A') "B" else "A")
         file.writeText(tampered)
@@ -122,7 +115,7 @@ class CredentialVaultImplTest {
         vault.save("20230001", "P@ssw0rd!")
         keyProvider.failWith = UnrecoverableKeyException("device locked")
 
-        // 锁屏导致取不到密钥是暂时状态，删文件等于把用户还能用的凭据扔了
+        // 暂时不可用：读回 null 但保留文件。
         assertNull(vault.load())
         assertTrue(file.exists())
 
@@ -170,7 +163,7 @@ class CredentialVaultImplTest {
         assertFalse("第二次已无内容可删", vault.clear())
     }
 
-    /** 软件密钥提供者：让加解密回环能在 JVM 上跑；[failWith] 用来模拟 Keystore 的各种失效。 */
+    /** JVM 侧软件密钥；[failWith] 非空时 aesKey() 抛出该异常。 */
     private class SoftwareKeyProvider : CredentialKeyProvider {
         private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         var failWith: Exception? = null

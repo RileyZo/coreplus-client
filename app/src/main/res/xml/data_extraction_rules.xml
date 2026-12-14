@@ -1,16 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!--
-      凭据文件（credential_vault.enc）既不上云备份，也不随换机迁移。
-
-      两个清单都要写：设备迁移默认允许的范围比云备份更宽，只挡其中一个仍会泄露密文。
-      密钥在 AndroidKeyStore 里不可导出，所以到新设备上这份密文也解不开，
-      排除它是纵深防御，同时也是一条可读的约定：凭据不出本机。
-    -->
+    <!-- 云备份与设备迁移两个清单都要排除凭据文件。 -->
     <cloud-backup>
         <exclude domain="file" path="credential_vault.enc" />
     </cloud-backup>
