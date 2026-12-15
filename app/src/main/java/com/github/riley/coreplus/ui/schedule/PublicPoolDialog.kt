@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +39,7 @@ import com.github.riley.coreplus.ui.common.toUserMessage
  * - `loading` 且无旧数据：居中进度圈
  * - `error` 非 null 且无旧数据：框内错误文案（[toUserMessage]）+「重试」
  * - 空列表且非加载 / 错误态：空态说明
- * - 有数据：按服务端原序（学院 → 专业 → 班级）展示可点击条目
+ * - 有数据：按服务端原序（学院 → 专业 → 班级）纵向展示可点击条目，超出高度可滚动
  *
  * 导入进行中：被点条目显示内联进度，其余条目禁用，且不允许点击外部关闭。
  */
@@ -83,36 +82,39 @@ fun PublicPoolDialog(
                 )
                 Spacer(Modifier.height(16.dp))
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 540.dp)
-                        .let { if (items.isEmpty()) it else it.verticalScroll(rememberScrollState()) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        loading && items.isEmpty() -> PoolStateText(stringResource(R.string.pool_loading)) {
+                when {
+                    loading && items.isEmpty() -> PoolStateSlot {
+                        PoolStateText(stringResource(R.string.pool_loading)) {
                             CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         }
+                    }
 
-                        error != null && items.isEmpty() ->
-                            PoolStateText(error.toUserMessage(LocalContext.current)) {
+                    error != null && items.isEmpty() -> PoolStateSlot {
+                        PoolStateText(error.toUserMessage(LocalContext.current)) {
                             TextButton(onClick = onRetry) {
                                 Text(stringResource(R.string.action_retry))
                             }
                         }
+                    }
 
-                        items.isEmpty() -> PoolStateText(stringResource(R.string.pool_empty))
+                    items.isEmpty() -> PoolStateSlot {
+                        PoolStateText(stringResource(R.string.pool_empty))
+                    }
 
-                        else -> items.forEachIndexed { index, summary ->
-                            if (index > 0) HorizontalDivider()
+                    else -> Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 540.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        items.forEach { summary ->
                             PoolClassEntry(
                                 summary = summary,
                                 importing = importingKey == summary.key,
                                 disabled = importingKey != null,
                                 onClick = { onImport(summary.key) },
                             )
-
                         }
                     }
                 }
@@ -138,6 +140,21 @@ fun PublicPoolDialog(
             }
         }
     }
+}
+
+/**
+ * 加载 / 错误 / 空态共用的容器：撑满可用宽度并整体居中。
+ *
+ * 只包单个子项，因此用 [Box] 叠放无歧义；条目列表不放这里，改放 [Column]。
+ */
+@Composable
+private fun PoolStateSlot(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 120.dp, max = 540.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** 加载 / 错误 / 空态共用的居中排版：上文字下动作（无动作则只有文字）。 */
@@ -193,25 +210,12 @@ private fun PoolClassEntry(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = summary.className,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.pool_item_meta,
-                            summary.totalWeeks,
-                            summary.totalCourses
-                        ),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = summary.className,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
                 Text(
                     text = buildString {
                         append(summary.majorName)
@@ -220,17 +224,27 @@ private fun PoolClassEntry(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(2.dp))
-                summary.storedAt?.let {
-                    Text(
-                        text = stringResource(
+
+                val flags = buildString {
+                    append(stringResource(
+                        R.string.pool_item_meta,
+                        summary.totalWeeks,
+                        summary.totalCourses
+                    ))
+                    summary.storedAt?.let {
+                        append(" · ")
+                        append(stringResource(
                             R.string.pool_item_updated,
-                            it.displayLocal()
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                            summary.storedAt.displayLocal()
+                        ))
+                    }
                 }
+
+                Text(
+                    text = flags,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
             if (importing) {
                 Spacer(Modifier.size(12.dp))
