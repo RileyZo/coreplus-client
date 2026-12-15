@@ -71,13 +71,15 @@ fun ScheduleDayBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxWidth()
-            // 图片模式下整行垫一条半透明 surface，垫底在 padding 之前，窄条横跨整行；纯色模式下原样返回
+            .padding(2.dp)
             .scheduleBackgroundScrim()
-            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+//            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(onClick = onOpenTimeTable)
+            modifier = Modifier
+                .clickable(onClick = onOpenTimeTable)
+                .padding(4.dp)
         ){
             Text(
                 text = seasonLabel,

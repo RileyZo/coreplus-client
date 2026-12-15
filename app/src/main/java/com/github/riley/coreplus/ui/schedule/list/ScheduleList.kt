@@ -47,6 +47,7 @@ import com.github.riley.coreplus.ui.schedule.breakIndicesOf
 import com.github.riley.coreplus.ui.schedule.breakYPx
 import com.github.riley.coreplus.ui.schedule.contentHeightPx
 import com.github.riley.coreplus.ui.schedule.fixedBreaks
+import com.github.riley.coreplus.ui.schedule.scheduleBackgroundScrim
 import com.github.riley.coreplus.ui.schedule.sectionYsPx
 import com.github.riley.coreplus.ui.schedule.spanHeightPx
 import com.github.riley.coreplus.ui.theme.alertColor
@@ -91,7 +92,7 @@ fun ScheduleList(
                 breakIndices = breakIndices,
                 rowHeight = SectionRowHeight,
                 breakHeight = BreakHeight,
-                modifier = Modifier.width(RulerWidth),
+                modifier = Modifier.width(RulerWidth)
             )
             DayBody(
                 slots = slots,
@@ -135,7 +136,7 @@ private fun DayRuler(
     val alert = alertColor()
 
     Layout(
-        modifier = modifier,
+        modifier = modifier.scheduleBackgroundScrim(),
         content = {
             sections.forEachIndexed { index, section ->
                 val tint = if (section.staggered) alert else null
@@ -538,7 +539,7 @@ private val BreakHeight = 24.dp
 private val RulerWidth = 48.dp
 
 /** 卡片与相邻卡片之间的外边距（上下各一份，相邻卡片之间即为两倍）。 */
-private val CardGap = 5.dp
+private val CardGap = 1.dp
 
 /** 卡片圆角。 */
 private val CardCorner = 14.dp
@@ -550,10 +551,10 @@ private val CardInnerPadding = 10.dp
 private val LineGap = 2.dp
 
 /** 整段内容的左右留白。 */
-private val HorizontalPadding = 12.dp
+private val HorizontalPadding = 2.dp
 
 /** 首行与末行的纵向留白。 */
-private val VerticalPadding = 8.dp
+private val VerticalPadding = 2.dp
 
 /** 地点的淡化程度（轻于课程名、重于教师 / 分组）。 */
 private const val LocationAlpha = 0.85f
